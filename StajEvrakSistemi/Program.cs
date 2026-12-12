@@ -43,6 +43,7 @@ builder.Services.AddSingleton(services => new DocumentService(database,
 builder.Services.AddSingleton<StudentDashboardService>();
 var googleFormOptions = builder.Configuration.GetSection(GoogleFormOptions.SectionName).Get<GoogleFormOptions>() ?? new();
 builder.Services.AddSingleton(new GoogleFormMapper(googleFormOptions));
+builder.Services.AddSingleton<GoogleFormTransferStore>();
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>

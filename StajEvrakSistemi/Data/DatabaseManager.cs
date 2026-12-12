@@ -49,7 +49,7 @@ public class DatabaseManager
                  {
                      CreateUsersTable, CreateInternshipsTable, CreateDocumentsTable, CreateOfficialStudentRecordsTable,
                      CreateStatusTransitionLogsTable, CreateStatusTransitionLogsIndex,
-                     CreateFailedLoginLogsTable, CreateFailedLoginLogsIndex
+                     CreateFailedLoginLogsTable, CreateFailedLoginLogsIndex, CreateGoogleFormTransfersTable
                  })
         {
             using var command = connection.CreateCommand();
@@ -287,4 +287,24 @@ public class DatabaseManager
 
     private const string CreateFailedLoginLogsIndex =
         "CREATE INDEX IF NOT EXISTS IX_FailedLoginLogs_UserId ON FailedLoginLogs (UserId);";
+
+    // DocumentId, yönetici kaynak belgeyi sildikten sonra da aktarım geçmişinde saklanır.
+    private const string CreateGoogleFormTransfersTable = """
+        CREATE TABLE IF NOT EXISTS GoogleFormTransfers (
+            Id                INTEGER PRIMARY KEY AUTOINCREMENT,
+            ApplicationId     INTEGER NOT NULL REFERENCES Internships(Id) ON DELETE CASCADE,
+            DocumentId        INTEGER NOT NULL,
+            FormKey           TEXT    NOT NULL,
+            OperationKey      TEXT    NOT NULL UNIQUE,
+            AnswersJson       TEXT    NOT NULL,
+            Status            TEXT    NOT NULL DEFAULT 'Pending'
+                CHECK (Status IN ('Pending', 'Processing', 'Succeeded', 'Failed')),
+            AttemptCount      INTEGER NOT NULL DEFAULT 0 CHECK (AttemptCount >= 0),
+            CreatedAt         TEXT    NOT NULL,
+            NextAttemptAt     TEXT,
+            LastError         TEXT,
+            GoogleResponseId  TEXT,
+            UNIQUE (ApplicationId, DocumentId, FormKey)
+        );
+        """;
 }

@@ -86,6 +86,10 @@ belge alanı eşleştirmesi uygulama ayarlarında tanımlanabilir. Aşağıdaki 
 ondalıklı değerler noktayla hazırlanır. Ayar bölümü yoksa URL alanı isteğe bağlı kalır ve biçim
 kontrolü çalışmaya devam eder.
 
+Aktarım kaydı SQLite'ta başvuru, belge ve hedef form üçlüsüyle tutulur. Aynı üçlü yeniden
+kuyruğa alındığında ilk kaydın işlem anahtarı ve yanıt kopyası korunur. Durum, deneme sayısı,
+sonraki deneme zamanı, son hata ve Google yanıt kimliği bu kayda aittir.
+
 SQLite dosyası ve yüklenen belgeler varsayılan olarak proje klasöründe saklanır.
 Farklı bir yerel veri klasörü için uygulamayı ve yönetici kurulumunu çalıştırmadan önce
 `StajDataDirectory` ortam değişkenini ayarlayın.
