@@ -63,7 +63,28 @@ ve uyusmazliklar ogrencinin raporunda listeleniyor. Taranmis belge ve el yazisi 
 
 Admin Tamamlandi sekmesinden son Ek-16 dosyasini degistirebilir veya silebilir.
 Bu islemler onceki onayi kaldirir. Yeni dosya icin yeni teslim tarihi kaydedilir.
-Google Form alani HTTPS yanit baglantisinin bicimini denetler.
+Google Form alanı HTTPS yanıt bağlantısının biçimini denetler. Otomatik aktarım için hedef form ve
+belge alanı eşleştirmesi uygulama ayarlarında tanımlanabilir. Aşağıdaki soru kimlikleri ve bağlantı
+örnektir; test formu teyit edilince gerçek değerler yazılır:
+
+```json
+{
+  "GoogleForm": {
+    "FormKey": "staj-teslim-test",
+    "ResponseUrls": ["https://docs.google.com/forms/d/e/TEST_FORM_KIMLIGI/viewform"],
+    "Fields": [
+      { "Source": "StudentNumber", "QuestionId": "123456789", "Required": true },
+      { "Source": "StartDate", "QuestionId": "234567890", "Required": true },
+      { "Source": "NetWorkDays", "QuestionId": "345678901", "Required": true }
+    ]
+  }
+}
+```
+
+`QuestionId` Google Form'daki soru kimliğidir. Aynı form için birden fazla yanıt bağlantısı varsa
+(ör. kısa bağlantı), `ResponseUrls` listesine eklenir. Tarihler `yyyy-MM-dd` biçiminde,
+ondalıklı değerler noktayla hazırlanır. Ayar bölümü yoksa URL alanı isteğe bağlı kalır ve biçim
+kontrolü çalışmaya devam eder.
 
 SQLite dosyası ve yüklenen belgeler varsayılan olarak proje klasöründe saklanır.
 Farklı bir yerel veri klasörü için uygulamayı ve yönetici kurulumunu çalıştırmadan önce

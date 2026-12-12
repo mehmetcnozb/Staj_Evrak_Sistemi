@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Data;
 using StajEvrakSistemi.Services;
+using StajEvrakSistemi.Services.GoogleForms;
 using StajEvrakSistemi.Web;
 
 bool createAdmin = args is ["--create-admin"];
@@ -40,6 +41,8 @@ builder.Services.AddSingleton<Ek16DocumentReader>();
 builder.Services.AddSingleton(services => new DocumentService(database,
     services.GetRequiredService<StatusWorkflowEngine>(), Path.Combine(dataDirectory, "uploads")));
 builder.Services.AddSingleton<StudentDashboardService>();
+var googleFormOptions = builder.Configuration.GetSection(GoogleFormOptions.SectionName).Get<GoogleFormOptions>() ?? new();
+builder.Services.AddSingleton(new GoogleFormMapper(googleFormOptions));
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>

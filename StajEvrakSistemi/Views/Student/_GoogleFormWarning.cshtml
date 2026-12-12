@@ -1,10 +1,10 @@
 @using StajEvrakSistemi.Web
 
-@if (ViewData.ModelState[nameof(StudentApplicationInput.GoogleFormUrl)]?.Errors.Count > 0)
+@if (ViewData.ModelState[nameof(StudentApplicationInput.GoogleFormUrl)]?.Errors.FirstOrDefault() is { } error)
 {
     <dialog id="google-form-warning" aria-labelledby="google-form-warning-title" aria-describedby="google-form-warning-text">
-        <h2 id="google-form-warning-title">Google Form bağlantısı geçersiz</h2>
-        <p id="google-form-warning-text">Staj evrağı teslim formunun HTTPS bağlantısını kontrol edin.</p>
+        <h2 id="google-form-warning-title">Google Form bağlantısını kontrol edin</h2>
+        <p id="google-form-warning-text">@error.ErrorMessage</p>
         <form method="dialog"><button type="submit" autofocus>Tamam</button></form>
     </dialog>
     <script>
