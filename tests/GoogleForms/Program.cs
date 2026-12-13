@@ -27,13 +27,13 @@ const string company = "Örnek Şirket";
 const string phone = "+90 500 000 00 01";
 var start = new DateTime(2027, 2, 5);
 var end = new DateTime(2027, 2, 25);
-GoogleFormOptions Options(GoogleFormSourceField firstField) => new()
+GoogleFormOptions Options(GoogleFormSourceField firstField, string questionId = "101", string formKey = "demo") => new()
 {
-    FormKey = "demo",
+    FormKey = formKey,
     ResponseUrls = [formUrl],
     Fields =
     [
-        new() { Source = firstField, QuestionId = "101", Required = true },
+        new() { Source = firstField, QuestionId = questionId, Required = true },
         new() { Source = GoogleFormSourceField.StartDate, QuestionId = "102", Required = true },
         new() { Source = GoogleFormSourceField.NetWorkDays, QuestionId = "103", Required = true }
     ],
@@ -43,12 +43,14 @@ GoogleFormOptions Options(GoogleFormSourceField firstField) => new()
 
 var options = Options(GoogleFormSourceField.StudentNumber);
 var store = new GoogleFormTransferStore(database);
-var completion = new GoogleFormCompletion(new GoogleFormMapper(options), store);
+var reader = new Ek16DocumentReader(NullLogger<Ek16DocumentReader>.Instance);
+var matcher = new Ek16MatcherService(database, UtcNow);
+GoogleFormCompletion Completion(GoogleFormOptions settings) =>
+    new(database, new GoogleFormMapper(settings), store, matcher, reader);
+var completion = Completion(options);
 var workflow = new StatusWorkflowEngine(database, UtcNow, completion);
 var internships = new InternshipService(database, workflow, UtcNow);
 var documents = new DocumentService(database, workflow, Path.Combine(scratch.Path, "uploads"), UtcNow);
-var reader = new Ek16DocumentReader(NullLogger<Ek16DocumentReader>.Instance);
-var matcher = new Ek16MatcherService(database, UtcNow);
 var admin = new Admin("10000000146", "Demo Yönetici", "forms-demo@kocaeli.edu.tr");
 var student = new Student("12345678950", "DEMO001", "Deniz Örnek", email, phone);
 var auth = new AuthService(database, UtcNow);
@@ -78,7 +80,7 @@ Throws(() => workflow.ApproveAndComplete(firstApp, admin), "missing stamp must b
 Check(store.GetSummary(firstApp, firstDoc) is null, "no queue entry for rejected review");
 matcher.ReviewScannedDocument(admin, firstApp, firstDoc, firstFields, validReview);
 
-var missingFax = new GoogleFormCompletion(new GoogleFormMapper(Options(GoogleFormSourceField.Fax)), store);
+var missingFax = Completion(Options(GoogleFormSourceField.Fax));
 var brokenMappingWorkflow = new StatusWorkflowEngine(database, UtcNow, missingFax);
 Throws(() => brokenMappingWorkflow.ApproveAndComplete(firstApp, admin), "missing required mapped field");
 Check(internships.GetApplication(admin, firstApp).Status == ApplicationStatus.UnderReview
@@ -132,15 +134,26 @@ time.Advance(TimeSpan.FromSeconds(15));
 Check(await worker.ProcessNextAsync(default), "worker sends after retry delay");
 Check(reopenedStore.Get(initial.Id) is { Status: GoogleFormTransferStatus.Succeeded, AttemptCount: 2,
     GoogleResponseId: "response-1" } && recorded.Count == 1, "retry after a lost response keeps one remote answer");
-Check(!await worker.ProcessNextAsync(default) && !store.RetryFailed(firstApp, initial.Id, time.GetUtcNow()),
+Check(!await worker.ProcessNextAsync(default) && !completion.QueueFromReport(admin, firstApp, initial.Id, time.GetUtcNow())
+    && !completion.QueueFromReport(admin, firstApp, null, time.GetUtcNow()),
     "successful entries cannot be retried");
 
 var (secondApp, secondDoc, secondFields) = BeginReview();
 matcher.ReviewScannedDocument(admin, secondApp, secondDoc, secondFields, validReview);
 workflow.ChangeStatus(secondApp, ApplicationStatus.Approved, admin, "");
 Check(store.GetSummary(secondApp, secondDoc) is null, "Approved alone does not enqueue");
+using (var legacyConnection = database.GetConnection())
+using (var legacyCommand = legacyConnection.CreateCommand())
+{
+    legacyCommand.CommandText = "UPDATE Documents SET VerifiedFieldsJson = NULL WHERE Id = $id;";
+    legacyCommand.Parameters.AddWithValue("$id", secondDoc);
+    legacyCommand.ExecuteNonQuery();
+}
 workflow.ChangeStatus(secondApp, ApplicationStatus.Completed, admin, "");
 var second = store.GetSummary(secondApp, secondDoc)!;
+Check(internships.GetApplication(admin, secondApp).Status == ApplicationStatus.Completed
+    && store.Get(second.Id)?.Payload.Answers[0].Value == "DEMO001", "legacy approval is revalidated and queued");
+var secondKey = store.Get(second.Id)!.OperationKey;
 var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 var finish = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
 var blockingHttp = new TestHttpClientFactory((_, token) =>
@@ -154,11 +167,18 @@ var processing = blockedWorker.ProcessNextAsync(default);
 await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
 Check(!await worker.ProcessNextAsync(default), "a second worker cannot claim an active transfer");
 Throws(() => documents.DeleteDocument(admin, secondDoc, secondApp), "active transfer blocks reopening");
-finish.SetResult(Json("{\"ok\":false,\"code\":\"closed\"}"));
+finish.SetResult(Json("{\"ok\":false,\"code\":\"invalid_answers\"}"));
 await processing;
-Check(store.GetSummary(secondApp, secondDoc)?.Status == GoogleFormTransferStatus.Failed, "closed form needs intervention");
-Check(!store.RetryFailed(firstApp, second.Id, time.GetUtcNow()), "retry cannot affect another application");
-Check(store.RetryFailed(secondApp, second.Id, time.GetUtcNow()), "admin can request retry of failed transfer");
+Check(store.GetSummary(secondApp, secondDoc)?.Status == GoogleFormTransferStatus.Failed, "invalid mapping needs intervention");
+var corrected = Completion(Options(GoogleFormSourceField.StudentNumber, questionId: "201"));
+var differentForm = Completion(Options(GoogleFormSourceField.StudentNumber, formKey: "different"));
+Check(!corrected.QueueFromReport(admin, firstApp, second.Id, time.GetUtcNow()), "retry cannot affect another application");
+Check(!differentForm.QueueFromReport(admin, secondApp, second.Id, time.GetUtcNow()), "retry cannot change the target form");
+Check(corrected.QueueFromReport(admin, secondApp, second.Id, time.GetUtcNow()), "admin can retry with corrected mapping");
+var remapped = store.Get(second.Id)!;
+Check(remapped is { Status: GoogleFormTransferStatus.Pending, LastError: null }
+    && remapped.OperationKey == secondKey && remapped.Payload.Answers[0] == new GoogleFormAnswer("201", "DEMO001"),
+    "manual retry recomputes the payload while retaining the operation key");
 documents.DeleteDocument(admin, secondDoc, secondApp);
 Check(store.Get(second.Id) is { Status: GoogleFormTransferStatus.Failed } &&
     !await worker.ProcessNextAsync(default), "reopening cancels queued work for replaced document");
@@ -200,7 +220,21 @@ var unexpectedRedirect = new TestHttpClientFactory((request, _) =>
 Check(await new GoogleFormClient(unexpectedRedirect, options).SendAsync(transfer, default) is
     { ResponseId: null, Retryable: false }, "untrusted redirect is an error");
 
-Console.WriteLine("Google Forms mapping, verified completion, rollback, persistence, dedup, retry, reopen and recovery checks passed.");
+var incompleteClient = new GoogleFormClient(google, new GoogleFormOptions { FormKey = "demo", AppsScriptUrl = endpoint });
+Check(!incompleteClient.IsConfigured && incompleteClient.ConfigurationError?.Contains("gizli anahtar") == true,
+    "partially configured transport exposes an error without stopping the application");
+
+var (laterApp, laterDoc, laterFields) = BeginReview();
+matcher.ReviewScannedDocument(admin, laterApp, laterDoc, laterFields, validReview);
+var unconfiguredCompletion = Completion(new GoogleFormOptions());
+new StatusWorkflowEngine(database, UtcNow, unconfiguredCompletion).ApproveAndComplete(laterApp, admin);
+Check(store.GetSummary(laterApp, laterDoc) is null && unconfiguredCompletion.GetMappingError(formUrl) is not null,
+    "completion without the optional mapping produces no job and reports why");
+Check(completion.QueueFromReport(admin, laterApp, null, time.GetUtcNow())
+    && !completion.QueueFromReport(admin, laterApp, null, time.GetUtcNow()),
+    "after setup the administrator can enqueue a completed document only once");
+
+Console.WriteLine("Google Forms mapping, setup diagnostics, verified and legacy completion, rollback, retry, dedup and recovery checks passed.");
 
 (int ApplicationId, int DocumentId, ScannedDocumentFields Fields) BeginReview()
 {

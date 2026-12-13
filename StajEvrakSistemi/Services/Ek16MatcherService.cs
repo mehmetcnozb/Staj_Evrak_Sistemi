@@ -120,11 +120,31 @@ public class Ek16MatcherService
         using var connection = _database.GetConnection();
         using var transaction = connection.BeginTransaction();
 
+        var result = CompareScannedDocumentWithDataset(connection, transaction, user, applicationId, documentId,
+            scanned, approval, readError, ApplicationStatus.UnderReview);
+        transaction.Commit();
+        return result;
+    }
+
+    internal void RefreshCompletedReview(SqliteConnection connection, SqliteTransaction transaction,
+        User admin, Ek16Document document, ScannedDocumentFields scanned, string? readError)
+    {
+        if (!admin.HasPermission(Permission.ReviewDocument))
+            throw new ForbiddenAccessException("Bu işlemi yalnızca yönetici yapabilir.");
+
+        CompareScannedDocumentWithDataset(connection, transaction, admin, document.InternshipId, document.Id,
+            scanned, document.ApprovalFields, readError, ApplicationStatus.Completed);
+    }
+
+    private Ek16ComparisonResult CompareScannedDocumentWithDataset(SqliteConnection connection, SqliteTransaction transaction,
+        User user, int applicationId, int documentId, ScannedDocumentFields scanned,
+        DocumentApprovalFields? approval, string? readError, ApplicationStatus expectedStatus)
+    {
         var app = LoadAuthorizedApplication(connection, transaction, user, applicationId);
         if (user.Role == UserRole.Student && app.Status == ApplicationStatus.Completed)
             throw new ForbiddenAccessException("Tamamlanan belgeyi yalnızca yönetici değiştirebilir.");
-        if (approval is not null && app.Status != ApplicationStatus.UnderReview)
-            throw new InvalidOperationException("Rapor yalnızca İnceleniyor durumundaki başvuruya kaydedilebilir.");
+        if (approval is not null && app.Status != expectedStatus)
+            throw new InvalidOperationException("Başvurunun mevcut durumunda inceleme kaydedilemez.");
         DateTime uploadedAt = GetLatestDocumentUploadTime(connection, transaction, applicationId, documentId);
 
         // Referans kayit belgedeki baska bir kisiye gore degil, basvuru sahibine gore secilir.
@@ -150,11 +170,13 @@ public class Ek16MatcherService
                 .Concat(InternshipDateValidator.GetDocumentDeliveryErrors(uploadedAt, app.StartDate))
                 .Distinct().ToArray();
             string? rejectionReason = errors.Length == 0 ? null : string.Join("\n", errors);
-            DocumentService.SaveApprovalFields(connection, transaction, user, documentId, approval, rejectionReason, result.ComparedAt);
+            if (expectedStatus == ApplicationStatus.UnderReview)
+                DocumentService.SaveApprovalFields(connection, transaction, user, documentId, approval, rejectionReason, result.ComparedAt);
+            else if (rejectionReason is not null)
+                throw new InvalidOperationException($"Son onaylı Ek-16 yeniden doğrulanamadı. {rejectionReason}");
             SaveReviewedFields(connection, transaction, documentId, scanned, result.MatchedRecord, rejectionReason);
         }
 
-        transaction.Commit();
         return result;
     }
 

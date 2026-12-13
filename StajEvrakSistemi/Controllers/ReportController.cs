@@ -13,19 +13,32 @@ namespace StajEvrakSistemi.Controllers;
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class ReportController(AuthService auth, InternshipService internships, DocumentService documents,
     StatusWorkflowEngine workflow, Ek16MatcherService matcher, Ek16DocumentReader reader,
-    GoogleFormTransferStore googleFormTransfers, TimeProvider clock, ILogger<ReportController> logger) : Controller
+    GoogleFormTransferStore googleFormTransfers, GoogleFormCompletion googleFormCompletion, GoogleFormClient googleFormClient,
+    TimeProvider clock, ILogger<ReportController> logger) : Controller
 {
     [HttpGet]
     public IActionResult Details(int id) => View(BuildReport(id));
 
     [Authorize(Roles = RolePermissions.RoleAdmin), HttpPost]
-    public IActionResult RetryGoogleForm([FromRoute] int id, long transferId)
+    public IActionResult RetryGoogleForm([FromRoute] int id, long? transferId)
     {
-        internships.GetApplication(HttpContext.GetCurrentUser(), id);
-        if (googleFormTransfers.RetryFailed(id, transferId, clock.GetUtcNow()))
-            TempData["ReportNotice"] = "Google Form aktarımı yeniden kuyruğa alındı.";
-        else
-            TempData["ReportError"] = "Bu aktarım yeniden kuyruğa alınamadı.";
+        if (!ModelState.IsValid)
+            return BadRequest();
+        var user = HttpContext.GetCurrentUser();
+        internships.GetApplication(user, id);
+        try
+        {
+            if (googleFormClient.ConfigurationError is { } error)
+                throw new InvalidOperationException(error);
+            if (googleFormCompletion.QueueFromReport(user, id, transferId, clock.GetUtcNow()))
+                TempData["ReportNotice"] = "Google Form aktarımı kuyruğa alındı.";
+            else
+                TempData["ReportError"] = "Bu aktarım mevcut durumda yeniden kuyruğa alınamıyor.";
+        }
+        catch (InvalidOperationException error)
+        {
+            TempData["ReportError"] = error.Message;
+        }
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -183,8 +196,11 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         string? error = null;
         if (user.Role == UserRole.Admin && document is not null && application.Status == ApplicationStatus.UnderReview)
             (fields, error) = reader.Read(document);
-        var transfer = user.Role == UserRole.Admin && application.Status == ApplicationStatus.Completed && document is not null
-            ? googleFormTransfers.GetSummary(id, document.Id) : null;
-        return new ApplicationReport(application, name, document, workflow.GetHistory(id), review, fields, error, transfer);
+        var showTransfer = user.Role == UserRole.Admin && application.Status == ApplicationStatus.Completed && document is not null
+            && !string.IsNullOrWhiteSpace(application.GoogleFormUrl);
+        var transfer = showTransfer ? googleFormTransfers.GetSummary(id, document!.Id) : null;
+        var setupError = showTransfer && transfer?.Status != GoogleFormTransferStatus.Succeeded
+            ? googleFormCompletion.GetMappingError(application.GoogleFormUrl) ?? googleFormClient.ConfigurationError : null;
+        return new ApplicationReport(application, name, document, workflow.GetHistory(id), review, fields, error, transfer, setupError);
     }
 }

@@ -229,7 +229,7 @@ public class StatusWorkflowEngine
         }
 
         if (newStatus == ApplicationStatus.Completed && approvedDocumentId is int documentId)
-            _googleFormCompletion?.Enqueue(connection, transaction, applicationId, documentId, now);
+            _googleFormCompletion?.Enqueue(connection, transaction, currentUser, applicationId, documentId, now);
 
         var log = new StatusTransitionLog(applicationId, application.Status, newStatus, currentUser.Id, now, note);
 
