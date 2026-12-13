@@ -49,6 +49,8 @@ builder.Services.AddSingleton<GoogleFormCompletion>();
 builder.Services.AddSingleton<GoogleFormClient>();
 builder.Services.AddHttpClient(GoogleFormClient.ClientName, client => client.MaxResponseContentBufferSize = 16 * 1024)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHostedService<GoogleFormTransferWorker>();
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>

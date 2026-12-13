@@ -20,3 +20,16 @@ public sealed record GoogleFormTransfer(
     DateTimeOffset? NextAttemptAt,
     string? LastError,
     string? GoogleResponseId);
+
+public sealed record GoogleFormTransferSummary(
+    long Id, GoogleFormTransferStatus Status, int AttemptCount, DateTimeOffset? NextAttemptAt, string? LastError)
+{
+    public string StatusLabel => Status switch
+    {
+        GoogleFormTransferStatus.Pending when AttemptCount > 0 => "Yeniden deneme bekliyor",
+        GoogleFormTransferStatus.Pending => "Gönderim bekliyor",
+        GoogleFormTransferStatus.Processing => "Gönderiliyor",
+        GoogleFormTransferStatus.Succeeded => "Gönderildi",
+        _ => "Gönderilemedi"
+    };
+}

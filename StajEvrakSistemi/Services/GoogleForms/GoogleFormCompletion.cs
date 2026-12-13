@@ -6,6 +6,9 @@ namespace StajEvrakSistemi.Services.GoogleForms;
 
 public sealed class GoogleFormCompletion(GoogleFormMapper mapper, GoogleFormTransferStore transfers)
 {
+    internal void CancelForReopen(SqliteConnection connection, SqliteTransaction transaction, int applicationId, DateTime utcNow) =>
+        transfers.CancelForReopen(connection, transaction, applicationId, AsUtcOffset(utcNow));
+
     internal void Enqueue(SqliteConnection connection, SqliteTransaction transaction, int applicationId, int documentId, DateTime utcNow)
     {
         if (!mapper.IsConfigured)
@@ -38,7 +41,9 @@ public sealed class GoogleFormCompletion(GoogleFormMapper mapper, GoogleFormTran
         if (result.Payload is null)
             throw new InvalidOperationException(string.Join(" ", result.Errors));
 
-        transfers.Enqueue(connection, transaction, applicationId, documentId, result.Payload,
-            new DateTimeOffset(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc)));
+        transfers.Enqueue(connection, transaction, applicationId, documentId, result.Payload, AsUtcOffset(utcNow));
     }
+
+    private static DateTimeOffset AsUtcOffset(DateTime value) =>
+        new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 }

@@ -203,6 +203,8 @@ public class StatusWorkflowEngine
             approvedDocumentId = EnsureReadyForApproval(connection, transaction, applicationId, application);
 
         DateTime now = _utcNow();
+        if (reopen)
+            _googleFormCompletion?.CancelForReopen(connection, transaction, applicationId, now);
 
         using (var update = connection.CreateCommand())
         {

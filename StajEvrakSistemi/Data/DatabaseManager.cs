@@ -49,7 +49,8 @@ public class DatabaseManager
                  {
                      CreateUsersTable, CreateInternshipsTable, CreateDocumentsTable, CreateOfficialStudentRecordsTable,
                      CreateStatusTransitionLogsTable, CreateStatusTransitionLogsIndex,
-                     CreateFailedLoginLogsTable, CreateFailedLoginLogsIndex, CreateGoogleFormTransfersTable
+                     CreateFailedLoginLogsTable, CreateFailedLoginLogsIndex, CreateGoogleFormTransfersTable,
+                     CreateGoogleFormTransferQueueIndex
                  })
         {
             using var command = connection.CreateCommand();
@@ -309,4 +310,7 @@ public class DatabaseManager
             UNIQUE (ApplicationId, DocumentId, FormKey)
         );
         """;
+
+    private const string CreateGoogleFormTransferQueueIndex =
+        "CREATE INDEX IF NOT EXISTS IX_GoogleFormTransfers_Queue ON GoogleFormTransfers (Status, NextAttemptAt);";
 }
