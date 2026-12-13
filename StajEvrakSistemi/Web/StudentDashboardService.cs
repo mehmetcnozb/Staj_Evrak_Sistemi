@@ -54,7 +54,7 @@ public sealed class StudentDashboardService
         bool deadlinePassed = statusAllowsChanges && !InternshipDateValidator.IsSubmissionOnTime(today, application.StartDate);
 
         string? correctionNote = application.Status == ApplicationStatus.FaultyOrMissing
-            ? StudentCorrection.GetReason(application.Status, _workflow.GetHistory(application.Id), documents.LastOrDefault())
+            ? StudentCorrection.GetAdminNote(application.Status, _workflow.GetHistory(application.Id))
             : null;
 
         return new StudentApplicationRow(
