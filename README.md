@@ -89,6 +89,7 @@ kontrolü çalışmaya devam eder.
 Aktarım kaydı SQLite'ta başvuru, belge ve hedef form üçlüsüyle tutulur. Aynı üçlü yeniden
 kuyruğa alındığında ilk kaydın işlem anahtarı ve yanıt kopyası korunur. Durum, deneme sayısı,
 sonraki deneme zamanı, son hata ve Google yanıt kimliği bu kayda aittir.
+Apps Script kurulumu, aktarım akışı ve demo için [Google Form entegrasyon kılavuzuna](docs/google-form-aktarimi.md) bakın.
 
 SQLite dosyası ve yüklenen belgeler varsayılan olarak proje klasöründe saklanır.
 Farklı bir yerel veri klasörü için uygulamayı ve yönetici kurulumunu çalıştırmadan önce
