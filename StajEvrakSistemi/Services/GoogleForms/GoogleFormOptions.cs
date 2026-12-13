@@ -7,6 +7,8 @@ public sealed class GoogleFormOptions
     public string FormKey { get; init; } = "";
     public string[] ResponseUrls { get; init; } = [];
     public GoogleFormFieldMapping[] Fields { get; init; } = [];
+    public string? AppsScriptUrl { get; init; }
+    public string? SharedSecret { get; init; }
 }
 
 public sealed class GoogleFormFieldMapping
