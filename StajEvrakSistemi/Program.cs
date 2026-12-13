@@ -45,6 +45,7 @@ var googleFormOptions = builder.Configuration.GetSection(GoogleFormOptions.Secti
 builder.Services.AddSingleton(googleFormOptions);
 builder.Services.AddSingleton(new GoogleFormMapper(googleFormOptions));
 builder.Services.AddSingleton<GoogleFormTransferStore>();
+builder.Services.AddSingleton<GoogleFormCompletion>();
 builder.Services.AddSingleton<GoogleFormClient>();
 builder.Services.AddHttpClient(GoogleFormClient.ClientName, client => client.MaxResponseContentBufferSize = 16 * 1024)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
