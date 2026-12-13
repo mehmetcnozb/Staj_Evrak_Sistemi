@@ -92,17 +92,33 @@ public sealed class GoogleFormTransferStore(DatabaseManager database)
             reader.IsDBNull(3) ? null : ReadTimestamp(reader, 3), reader.IsDBNull(4) ? null : reader.GetString(4)) : null;
     }
 
-    public bool RetryFailed(int applicationId, long transferId, DateTimeOffset now)
+    internal bool HasTransfer(SqliteConnection connection, SqliteTransaction transaction, int applicationId, int documentId)
     {
-        using var connection = database.GetConnection();
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT EXISTS (SELECT 1 FROM GoogleFormTransfers WHERE ApplicationId = $application AND DocumentId = $document);
+            """;
+        command.Parameters.AddWithValue("$application", applicationId);
+        command.Parameters.AddWithValue("$document", documentId);
+        return command.ExecuteScalar() is 1L;
+    }
+
+    internal bool RetryFailed(SqliteConnection connection, SqliteTransaction transaction, int applicationId,
+        long transferId, GoogleFormSubmissionPayload payload, DateTimeOffset now)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = $"""
-            UPDATE GoogleFormTransfers SET Status = 'Pending', NextAttemptAt = $now, LastError = NULL
-            WHERE Id = $id AND ApplicationId = $application AND Status = 'Failed' AND {CurrentApprovedDocument};
+            UPDATE GoogleFormTransfers SET Status = 'Pending', NextAttemptAt = $now, LastError = NULL, AnswersJson = $answers
+            WHERE Id = $id AND ApplicationId = $application AND FormKey = $formKey
+                AND Status = 'Failed' AND {CurrentApprovedDocument};
             """;
         command.Parameters.AddWithValue("$application", applicationId);
         command.Parameters.AddWithValue("$id", transferId);
         command.Parameters.AddWithValue("$now", Timestamp(now));
+        command.Parameters.AddWithValue("$formKey", payload.FormKey);
+        command.Parameters.AddWithValue("$answers", JsonSerializer.Serialize(payload.Answers));
         return command.ExecuteNonQuery() == 1;
     }
 

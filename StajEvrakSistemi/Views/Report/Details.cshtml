@@ -37,24 +37,37 @@
     </dl>
 </section>
 
-@if (admin && Model.GoogleFormTransfer is { } transfer)
+@if (admin && application.Status == ApplicationStatus.Completed && document is not null &&
+    !string.IsNullOrWhiteSpace(application.GoogleFormUrl))
 {
+    var transfer = Model.GoogleFormTransfer;
     <section class="card">
         <h2>Google Form aktarımı</h2>
-        <p><strong>@transfer.StatusLabel</strong> · @transfer.AttemptCount deneme</p>
-        @if (transfer.LastError is { } transferError)
+        @if (Model.GoogleFormSetupError is { } setupError)
+        {
+            <p class="notice error" role="alert">@setupError</p>
+        }
+        @if (transfer is not null)
+        {
+            <p><strong>@transfer.StatusLabel</strong> · @transfer.AttemptCount deneme</p>
+        }
+        @if (transfer?.LastError is { } transferError)
         {
             <p class="notice error">@transferError</p>
         }
-        @if (transfer.Status == GoogleFormTransferStatus.Pending && transfer.AttemptCount > 0 && transfer.NextAttemptAt is { } next)
+        @if (Model.GoogleFormSetupError is null && transfer?.Status == GoogleFormTransferStatus.Pending &&
+            transfer.AttemptCount > 0 && transfer.NextAttemptAt is { } next)
         {
             <p>Sonraki deneme @InternshipDateValidator.ToTurkeyTime(next.UtcDateTime).ToString("dd.MM.yyyy HH:mm:ss")</p>
         }
-        @if (transfer.Status == GoogleFormTransferStatus.Failed)
+        @if (Model.GoogleFormSetupError is null && (transfer is null || transfer.Status == GoogleFormTransferStatus.Failed))
         {
             <form asp-action="RetryGoogleForm" asp-route-id="@application.Id" method="post">
-                <input name="transferId" type="hidden" value="@transfer.Id" />
-                <button type="submit" class="secondary">Gönderimi yeniden dene</button>
+                @if (transfer is not null)
+                {
+                    <input name="transferId" type="hidden" value="@transfer.Id" />
+                }
+                <button type="submit" class="secondary">@(transfer is null ? "Gönderimi başlat" : "Gönderimi yeniden dene")</button>
             </form>
         }
     </section>

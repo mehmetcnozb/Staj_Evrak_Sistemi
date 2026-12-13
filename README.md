@@ -176,7 +176,7 @@ Resmi tatil takviminin diger yillar icin genisletilmesi.
 
 Final asamasi icin OCR/HTR ve bos alan tespiti entegrasyonu.
 
-Google Form'a otomatik bilgi aktarimi ve Ek-17 olusturulmasi.
+Google Form aktarımını ekip test formunda doğrulama ve Ek-17 oluşturma.
 
 Diyagramlarin ve otomatik testlerin hazirlanmasi.
 

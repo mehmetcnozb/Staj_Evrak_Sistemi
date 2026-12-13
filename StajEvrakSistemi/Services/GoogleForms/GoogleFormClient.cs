@@ -24,24 +24,24 @@ public sealed class GoogleFormClient
     {
         _httpClients = httpClients;
         _options = options;
-        if (string.IsNullOrWhiteSpace(options.AppsScriptUrl) && string.IsNullOrWhiteSpace(options.SharedSecret))
-            return;
-
         if (!Uri.TryCreate(options.AppsScriptUrl, UriKind.Absolute, out var uri)
             || !IsGoogleHttps(uri, "script.google.com") || uri.Query.Length > 0 || uri.Fragment.Length > 0
             || !DeploymentPath.IsMatch(uri.AbsolutePath) || options.SharedSecret is not { Length: >= 32 }
+            || string.IsNullOrWhiteSpace(options.SharedSecret)
             || string.IsNullOrWhiteSpace(options.FormKey))
-            throw new InvalidOperationException("GoogleForm için hedef form, geçerli Apps Script HTTPS /exec adresi ve en az 32 karakterlik gizli anahtar gerekir.");
+            return;
 
         _endpoint = uri;
     }
 
     public bool IsConfigured => _endpoint is not null;
+    public string? ConfigurationError => IsConfigured ? null
+        : "Google Form gönderimi için geçerli bir Apps Script /exec adresi ve en az 32 karakterlik gizli anahtar tanımlayın.";
 
     public async Task<GoogleFormSendResult> SendAsync(GoogleFormTransfer transfer, CancellationToken cancellationToken)
     {
         if (_endpoint is null)
-            return GoogleFormSendResult.Failure("Google Form gönderim bağlantısı yapılandırılmamış.");
+            return GoogleFormSendResult.Failure(ConfigurationError!);
         if (!string.Equals(transfer.Payload.FormKey, _options.FormKey.Trim(), StringComparison.Ordinal))
             return GoogleFormSendResult.Failure("Aktarım kaydının hedef formu etkin formla uyuşmuyor.");
 
