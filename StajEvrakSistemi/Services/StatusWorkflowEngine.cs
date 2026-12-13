@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Data;
 using StajEvrakSistemi.Models;
+using StajEvrakSistemi.Services.GoogleForms;
 
 namespace StajEvrakSistemi.Services;
 
@@ -50,11 +51,13 @@ public class StatusWorkflowEngine
 
     private readonly DatabaseManager _database;
     private readonly Func<DateTime> _utcNow;
+    private readonly GoogleFormCompletion? _googleFormCompletion;
 
-    public StatusWorkflowEngine(DatabaseManager database, Func<DateTime>? utcNow = null)
+    public StatusWorkflowEngine(DatabaseManager database, Func<DateTime>? utcNow = null, GoogleFormCompletion? googleFormCompletion = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _googleFormCompletion = googleFormCompletion;
     }
 
     /// <summary>
@@ -200,6 +203,8 @@ public class StatusWorkflowEngine
             approvedDocumentId = EnsureReadyForApproval(connection, transaction, applicationId, application);
 
         DateTime now = _utcNow();
+        if (reopen)
+            _googleFormCompletion?.CancelForReopen(connection, transaction, applicationId, now);
 
         using (var update = connection.CreateCommand())
         {
@@ -222,6 +227,9 @@ public class StatusWorkflowEngine
             approveDocument.Parameters.AddWithValue("$id", approvedDocumentId.Value);
             approveDocument.ExecuteNonQuery();
         }
+
+        if (newStatus == ApplicationStatus.Completed && approvedDocumentId is int documentId)
+            _googleFormCompletion?.Enqueue(connection, transaction, applicationId, documentId, now);
 
         var log = new StatusTransitionLog(applicationId, application.Status, newStatus, currentUser.Id, now, note);
 

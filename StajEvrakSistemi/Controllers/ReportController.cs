@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Services;
+using StajEvrakSistemi.Services.GoogleForms;
 using StajEvrakSistemi.Models;
 using StajEvrakSistemi.Web;
 
@@ -11,10 +12,22 @@ namespace StajEvrakSistemi.Controllers;
 [Authorize(Roles = RolePermissions.RoleAdmin + "," + RolePermissions.RoleStudent)]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class ReportController(AuthService auth, InternshipService internships, DocumentService documents,
-    StatusWorkflowEngine workflow, Ek16MatcherService matcher, Ek16DocumentReader reader, ILogger<ReportController> logger) : Controller
+    StatusWorkflowEngine workflow, Ek16MatcherService matcher, Ek16DocumentReader reader,
+    GoogleFormTransferStore googleFormTransfers, TimeProvider clock, ILogger<ReportController> logger) : Controller
 {
     [HttpGet]
     public IActionResult Details(int id) => View(BuildReport(id));
+
+    [Authorize(Roles = RolePermissions.RoleAdmin), HttpPost]
+    public IActionResult RetryGoogleForm([FromRoute] int id, long transferId)
+    {
+        internships.GetApplication(HttpContext.GetCurrentUser(), id);
+        if (googleFormTransfers.RetryFailed(id, transferId, clock.GetUtcNow()))
+            TempData["ReportNotice"] = "Google Form aktarımı yeniden kuyruğa alındı.";
+        else
+            TempData["ReportError"] = "Bu aktarım yeniden kuyruğa alınamadı.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
 
     [Authorize(Roles = RolePermissions.RoleAdmin), HttpGet]
     public IActionResult Download(int id)
@@ -170,6 +183,8 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         string? error = null;
         if (user.Role == UserRole.Admin && document is not null && application.Status == ApplicationStatus.UnderReview)
             (fields, error) = reader.Read(document);
-        return new ApplicationReport(application, name, document, workflow.GetHistory(id), review, fields, error);
+        var transfer = user.Role == UserRole.Admin && application.Status == ApplicationStatus.Completed && document is not null
+            ? googleFormTransfers.GetSummary(id, document.Id) : null;
+        return new ApplicationReport(application, name, document, workflow.GetHistory(id), review, fields, error, transfer);
     }
 }

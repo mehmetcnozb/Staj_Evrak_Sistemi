@@ -37,6 +37,29 @@
     </dl>
 </section>
 
+@if (admin && Model.GoogleFormTransfer is { } transfer)
+{
+    <section class="card">
+        <h2>Google Form aktarımı</h2>
+        <p><strong>@transfer.StatusLabel</strong> · @transfer.AttemptCount deneme</p>
+        @if (transfer.LastError is { } transferError)
+        {
+            <p class="notice error">@transferError</p>
+        }
+        @if (transfer.Status == GoogleFormTransferStatus.Pending && transfer.AttemptCount > 0 && transfer.NextAttemptAt is { } next)
+        {
+            <p>Sonraki deneme @InternshipDateValidator.ToTurkeyTime(next.UtcDateTime).ToString("dd.MM.yyyy HH:mm:ss")</p>
+        }
+        @if (transfer.Status == GoogleFormTransferStatus.Failed)
+        {
+            <form asp-action="RetryGoogleForm" asp-route-id="@application.Id" method="post">
+                <input name="transferId" type="hidden" value="@transfer.Id" />
+                <button type="submit" class="secondary">Gönderimi yeniden dene</button>
+            </form>
+        }
+    </section>
+}
+
 <section class="card">
     <h2>Son yüklenen belgenin kontrol sonucu</h2>
     @if (document is null)

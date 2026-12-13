@@ -315,7 +315,7 @@ public class DocumentService
                 StudentFieldsVerified = 0, StudentFieldsVerifiedAt = NULL,
                 InternshipFieldsVerified = 0, InternshipFieldsVerifiedAt = NULL,
                 ContactFieldsVerified = 0, ContactFieldsVerifiedAt = NULL,
-                ApplicationFieldsVerified = 0, ApplicationFieldsVerifiedAt = NULL,
+                ApplicationFieldsVerified = 0, ApplicationFieldsVerifiedAt = NULL, VerifiedFieldsJson = NULL,
                 StudentApprovalPresent = NULL, AdvisorApprovalPresent = NULL, EmployerFieldsComplete = NULL,
                 EmployerStampPresent = NULL, EmployerSignaturePresent = NULL, ApprovalReviewedAt = NULL,
                 ApprovalReviewedByUserId = NULL WHERE InternshipId = $id;

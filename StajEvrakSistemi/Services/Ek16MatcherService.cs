@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Data;
@@ -150,10 +151,29 @@ public class Ek16MatcherService
                 .Distinct().ToArray();
             string? rejectionReason = errors.Length == 0 ? null : string.Join("\n", errors);
             DocumentService.SaveApprovalFields(connection, transaction, user, documentId, approval, rejectionReason, result.ComparedAt);
+            SaveReviewedFields(connection, transaction, documentId, scanned, result.MatchedRecord, rejectionReason);
         }
 
         transaction.Commit();
         return result;
+    }
+
+    private static void SaveReviewedFields(SqliteConnection connection, SqliteTransaction transaction,
+        int documentId, ScannedDocumentFields scanned, OfficialStudentRecord? reference, string? rejectionReason)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE Documents SET VerifiedFieldsJson = $fields WHERE Id = $id;";
+        // Bu isteğe bağlı alanlar yalnızca veri setinde karşılığı varsa doğrulanmıştır.
+        var verified = scanned with
+        {
+            BirthDate = reference?.BirthDate is null ? null : scanned.BirthDate,
+            PreviousInternshipDays = reference?.PreviousInternshipDays is null ? null : scanned.PreviousInternshipDays,
+            HealthAidStatus = reference?.HealthAidStatus is null ? null : scanned.HealthAidStatus
+        };
+        command.Parameters.AddWithValue("$fields", rejectionReason is null ? JsonSerializer.Serialize(verified) : DBNull.Value);
+        command.Parameters.AddWithValue("$id", documentId);
+        command.ExecuteNonQuery();
     }
 
     private static IEnumerable<Ek16Discrepancy> CompareOptionalDatasetFields(
@@ -434,7 +454,7 @@ public class Ek16MatcherService
             UPDATE Documents SET StudentFieldsVerified = 0, StudentFieldsVerifiedAt = NULL,
                 InternshipFieldsVerified = 0, InternshipFieldsVerifiedAt = NULL,
                 ContactFieldsVerified = 0, ContactFieldsVerifiedAt = NULL,
-                ApplicationFieldsVerified = 0, ApplicationFieldsVerifiedAt = NULL, IsApproved = 0
+                ApplicationFieldsVerified = 0, ApplicationFieldsVerifiedAt = NULL, IsApproved = 0, VerifiedFieldsJson = NULL
             WHERE InternshipId = $id;
             """;
         command.Parameters.AddWithValue("$id", applicationId);

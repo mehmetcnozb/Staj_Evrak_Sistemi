@@ -115,7 +115,8 @@ public class InternshipService
                     StudentFieldsVerified = 0, StudentFieldsVerifiedAt = NULL,
                     InternshipFieldsVerified = 0, InternshipFieldsVerifiedAt = NULL,
                     ContactFieldsVerified = 0, ContactFieldsVerifiedAt = NULL,
-                    ApplicationFieldsVerified = 0, ApplicationFieldsVerifiedAt = NULL WHERE InternshipId = $id;
+                    ApplicationFieldsVerified = 0, ApplicationFieldsVerifiedAt = NULL, VerifiedFieldsJson = NULL
+                    WHERE InternshipId = $id;
                 """;
             resetApproval.Parameters.AddWithValue("$id", application.Id);
             resetApproval.ExecuteNonQuery();

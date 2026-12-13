@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Models;
 using StajEvrakSistemi.Services;
+using StajEvrakSistemi.Services.GoogleForms;
 using StajEvrakSistemi.Web;
 
 namespace StajEvrakSistemi.Controllers;
@@ -10,7 +11,7 @@ namespace StajEvrakSistemi.Controllers;
 [Authorize(Roles = RolePermissions.RoleStudent)]
 public sealed partial class StudentController(
     InternshipService internships, DocumentService documents, StatusWorkflowEngine workflow,
-    StudentDashboardService dashboard, AuthService auth, ILogger<StudentController> logger) : Controller
+    StudentDashboardService dashboard, AuthService auth, GoogleFormMapper googleForms, ILogger<StudentController> logger) : Controller
 {
     private readonly InternshipService _internships = internships;
     private readonly DocumentService _documents = documents;
@@ -154,5 +155,8 @@ public sealed partial class StudentController(
     {
         if (!GoogleFormUrlValidator.IsValid(input.GoogleFormUrl))
             ModelState.AddModelError(nameof(StudentApplicationInput.GoogleFormUrl), "Geçerli bir HTTPS Google Form bağlantısı girin.");
+        else if (googleForms.IsConfigured && !string.IsNullOrWhiteSpace(input.GoogleFormUrl)
+            && !googleForms.IsRegisteredResponseUrl(input.GoogleFormUrl))
+            ModelState.AddModelError(nameof(StudentApplicationInput.GoogleFormUrl), "Bu Google Form otomatik aktarım için tanımlı değil.");
     }
 }
