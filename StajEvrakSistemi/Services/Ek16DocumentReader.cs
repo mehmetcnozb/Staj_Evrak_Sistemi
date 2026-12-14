@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 using StajEvrakSistemi.Models;
+using StajEvrakSistemi.Services.Ocr;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using DotnetPoi.HWPF.UserModel;
@@ -10,15 +11,15 @@ namespace StajEvrakSistemi.Services;
 
 /// <summary>
 /// Ek-16 belgesindeki alanları okur. Metinli PDF ve Word dosyalarında metin doğrudan çıkarılır;
-/// etiketler ve ayrıştırma Ek16TextParser sınıfındadır.
+/// JPEG, PNG ve seçilebilir metni olmayan (taranmış) PDF dosyaları OCR okuyucusuna gönderilir.
 /// </summary>
-public sealed class Ek16DocumentReader(ILogger<Ek16DocumentReader> logger)
+public sealed class Ek16DocumentReader(ILogger<Ek16DocumentReader> logger, Ek16OcrReader? ocr = null)
 {
     public (ScannedDocumentFields Fields, string? Error) Read(Ek16Document document)
     {
         var empty = Ek16TextParser.Empty;
-        if (document.FileFormat is "jpg" or "jpeg" or "png")
-            return (empty, "Görüntüdeki alanları okumak için OCR gerekir. Metin içeren bir PDF veya Word belgesi yükleyin.");
+        if (Ek16OcrReader.IsImageFormat(document.FileFormat))
+            return ReadWithOcr(document);
 
         string contents;
         try
@@ -37,11 +38,53 @@ public sealed class Ek16DocumentReader(ILogger<Ek16DocumentReader> logger)
             return (empty, "Ek-16 dosyası okunamadı. Dosyayı açıp metin içeren bir PDF veya Word belgesi olarak kaydedin.");
         }
 
+        // Taranmış PDF'de seçilebilir metin yoktur; sayfa görüntüsü OCR ile okunur.
         if (string.IsNullOrWhiteSpace(contents))
-            return (empty, "Dosyada seçilebilir metin yok. Taranmış PDF ve el yazısı için OCR gerekir.");
+            return document.FileFormat == "pdf"
+                ? ReadWithOcr(document)
+                : (empty, "Dosyada seçilebilir metin yok.");
 
         var fields = Ek16TextParser.Parse(contents);
         return fields == empty ? (empty, "Dosyada tanınan bir Ek-16 alanı bulunamadı.") : (fields, null);
+    }
+
+    /// <summary>
+    /// Görüntüyü OCR ile okur. Okunamayan veya düşük güvenli alanlar hata metninde listelenir; bu metin
+    /// incelemede rapora eklenir ve onayı engeller.
+    /// </summary>
+    private (ScannedDocumentFields Fields, string? Error) ReadWithOcr(Ek16Document document)
+    {
+        var empty = Ek16TextParser.Empty;
+        if (ocr is null)
+            return (empty, "Görüntüdeki alanları okumak için OCR motoru yapılandırılmamış.");
+
+        Ek16OcrResult result;
+        try
+        {
+            result = ocr.ReadAsync(document).GetAwaiter().GetResult();
+        }
+        catch (Exception failure)
+        {
+            logger.LogWarning(failure, "Ek-16 {DocumentId} OCR ile okunamadı.", document.Id);
+            return (empty, "Ek-16 görüntüsü okunamadı. Daha net bir tarama veya fotoğraf yükleyin.");
+        }
+
+        if (result.QualityWarning is { } warning && result.ScannedFields == empty)
+            return (empty, warning);
+
+        if (result.ScannedFields == empty)
+        {
+            var located = result.Fields.Where(field => field.Status != OcrFieldStatus.NotFound).ToArray();
+            return located.Length == 0
+                ? (empty, "Görüntüde tanınan bir Ek-16 alanı bulunamadı. Belgenin tamamının net göründüğünden emin olun.")
+                : (empty, "Ek-16 alanları boş veya okunamadı: " + string.Join(", ", located.Select(field => field.Label)) + ".");
+        }
+
+        var attention = result.UnreadableFields;
+        string? error = attention.Count == 0 ? null
+            : "OCR ile güvenle okunamayan alanlar: " + string.Join(", ", attention.Select(field => field.Label))
+              + ". Bu alanları belge üzerinden kontrol edin veya daha net bir tarama yükleyin.";
+        return (result.ScannedFields, error);
     }
 
     private static string ReadPdf(string path)

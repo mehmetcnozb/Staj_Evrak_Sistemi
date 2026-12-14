@@ -22,7 +22,8 @@
     {
         <p class="notice error">@error</p>
     }
-    else
+    @* OCR bazı alanları okuyup bazılarını işaretleyebilir; okunanlar uyarıyla birlikte gösterilir. *@
+    @if (Model.ReadError is null || entries.Any(entry => entry.Value is not null))
     {
         <dl class="details-grid">
             @foreach (var (label, value) in entries)
