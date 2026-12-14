@@ -10,10 +10,11 @@ public sealed record AdminDashboard(
     bool Completed,
     ApplicationStatus? Status,
     string? Search,
+    Ek16ReadingStatus? ReadingStatus,
     DatasetImportResult? ImportResult,
     string? ImportError);
 
-public sealed record AdminApplicationRow(InternshipApplication Application, ApplicationStudent? Student)
+public sealed record AdminApplicationRow(InternshipApplication Application, ApplicationStudent? Student, Ek16ReadingStatus ReadingStatus)
 {
     public string StudentName => Student?.FullName ?? $"Kullanıcı #{Application.StudentId}";
     public string? StudentNumber => Student?.StudentNumber;

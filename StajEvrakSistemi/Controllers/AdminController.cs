@@ -13,6 +13,7 @@ namespace StajEvrakSistemi.Controllers;
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class AdminController(
     InternshipService internships,
+    DocumentService documents,
     DatasetImportService datasets,
     ILogger<AdminController> logger) : Controller
 {
@@ -20,13 +21,15 @@ public sealed class AdminController(
     private static readonly CompareInfo StudentNameComparison = CultureInfo.InvariantCulture.CompareInfo;
 
     [HttpGet]
-    public IActionResult Index(bool completed = false, ApplicationStatus? status = null, string? q = null)
+    public IActionResult Index(bool completed = false, ApplicationStatus? status = null, string? q = null,
+        Ek16ReadingStatus? ocr = null)
     {
         q = q?.Trim();
-        if (!ModelState.IsValid || q?.Length > SearchMaxLength || (status.HasValue && !Enum.IsDefined(status.Value)))
+        if (!ModelState.IsValid || q?.Length > SearchMaxLength || (status.HasValue && !Enum.IsDefined(status.Value))
+            || (ocr.HasValue && !Enum.IsDefined(ocr.Value)))
             return BadRequest();
 
-        return Dashboard(completed, completed ? null : status, string.IsNullOrEmpty(q) ? null : q);
+        return Dashboard(completed, completed ? null : status, string.IsNullOrEmpty(q) ? null : q, ocr);
     }
 
     [HttpPost]
@@ -82,7 +85,7 @@ public sealed class AdminController(
     }
 
     private ViewResult Dashboard(bool completed = false, ApplicationStatus? status = null, string? search = null,
-        DatasetImportResult? result = null, string? error = null)
+        Ek16ReadingStatus? ocr = null, DatasetImportResult? result = null, string? error = null)
     {
         var admin = HttpContext.GetCurrentUser();
         var applications = completed
@@ -92,18 +95,21 @@ public sealed class AdminController(
             ? applications
             : internships.GetApplications(admin, ApplicationStatus.UnderReview);
         var students = internships.GetApplicationStudents(admin);
+        var latestDocuments = documents.GetLatestEk16Documents(admin);
         // Türkçe adlar, Türkçe karakter girmeden de aranabilsin.
         string? normalizedSearch = search?.Replace('ı', 'i');
 
+        AdminApplicationRow CreateRow(InternshipApplication application) => new(application,
+            students.GetValueOrDefault(application.StudentId), latestDocuments.GetValueOrDefault(application.Id).GetReadingStatus());
+
         var applicationRows = applications
-            .Select(application => new AdminApplicationRow(application, students.GetValueOrDefault(application.StudentId)))
+            .Select(CreateRow)
             .Where(row => normalizedSearch is null || MatchesSearch(row, normalizedSearch))
+            .Where(row => ocr is null || row.ReadingStatus == ocr)
             .OrderByDescending(row => row.Application.Id)
             .ToList();
-        var reviewQueue = underReview
-            .Select(application => new AdminApplicationRow(application, students.GetValueOrDefault(application.StudentId)))
-            .ToList();
-        return View("Index", new AdminDashboard(applicationRows, reviewQueue, completed, status, search, result, error));
+        var reviewQueue = underReview.Select(CreateRow).ToList();
+        return View("Index", new AdminDashboard(applicationRows, reviewQueue, completed, status, search, ocr, result, error));
     }
 
     private static bool MatchesSearch(AdminApplicationRow row, string search) =>

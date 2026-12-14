@@ -75,10 +75,16 @@ Check(!new GoogleFormMapper(options).IsRegisteredResponseUrl(formUrl.Replace("De
 
 var (firstApp, firstDoc, firstFields) = BeginReview();
 var validReview = new DocumentApprovalFields(false, false, true, true, true);
+Check(documents.GetLatestEk16Documents(admin)[firstApp].GetReadingStatus() == Ek16ReadingStatus.Pending,
+    "a new document starts with pending review");
 matcher.ReviewScannedDocument(admin, firstApp, firstDoc, firstFields, validReview with { EmployerStampPresent = false });
 Throws(() => workflow.ApproveAndComplete(firstApp, admin), "missing stamp must block approval");
+Check(documents.GetLatestEk16Documents(admin)[firstApp].GetReadingStatus() == Ek16ReadingStatus.NeedsCorrection,
+    "a missing stamp is shown as a failed review even when the read fields match");
 Check(store.GetSummary(firstApp, firstDoc) is null, "no queue entry for rejected review");
 matcher.ReviewScannedDocument(admin, firstApp, firstDoc, firstFields, validReview);
+Check(documents.GetLatestEk16Documents(admin)[firstApp].GetReadingStatus() == Ek16ReadingStatus.Passed,
+    "a saved successful review is shown as passed");
 
 var missingFax = Completion(Options(GoogleFormSourceField.Fax));
 var brokenMappingWorkflow = new StatusWorkflowEngine(database, UtcNow, missingFax);
@@ -234,7 +240,16 @@ Check(completion.QueueFromReport(admin, laterApp, null, time.GetUtcNow())
     && !completion.QueueFromReport(admin, laterApp, null, time.GetUtcNow()),
     "after setup the administrator can enqueue a completed document only once");
 
+var (correctionApp, oldDoc, correctionFields) = BeginReview();
+matcher.ReviewScannedDocument(admin, correctionApp, oldDoc, correctionFields with { CompanyName = "Yanlış şirket" }, validReview);
+workflow.ChangeStatus(correctionApp, ApplicationStatus.FaultyOrMissing, admin, "İşyeri adını düzeltin.");
+var replacement = documents.UploadDocument(student, correctionApp, docx);
+var latest = documents.GetLatestEk16Documents(admin)[correctionApp];
+Check(latest.Id == replacement.Id && latest.GetReadingStatus() == Ek16ReadingStatus.Pending,
+    "OCR result follows the latest upload when a student submits a correction");
+
 Console.WriteLine("Google Forms mapping, setup diagnostics, verified and legacy completion, rollback, retry, dedup and recovery checks passed.");
+Console.WriteLine("Ek-16 review status and replacement checks passed.");
 
 (int ApplicationId, int DocumentId, ScannedDocumentFields Fields) BeginReview()
 {

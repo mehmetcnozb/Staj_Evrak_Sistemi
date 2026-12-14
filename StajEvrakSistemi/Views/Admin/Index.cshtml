@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Yönetici Paneli";
     var heading = Model.Completed ? "Tamamlanan başvurular" : "Tüm başvurular";
-    var hasFilters = Model.Search is not null || Model.Status.HasValue;
+    var hasFilters = Model.Search is not null || Model.Status.HasValue || Model.ReadingStatus.HasValue;
 }
 
 @section Styles {
@@ -85,6 +85,18 @@
                 </select>
             </label>
         }
+        <label for="ocr">
+            OCR sonucu
+            <select id="ocr" name="ocr">
+                <option value="">Tüm sonuçlar</option>
+                @foreach (var readingStatus in Enum.GetValues<Ek16ReadingStatus>())
+                {
+                    <option value="@readingStatus" selected="@(Model.ReadingStatus == readingStatus)">
+                        @readingStatus.GetDisplayName()
+                    </option>
+                }
+            </select>
+        </label>
         <div class="actions">
             <button type="submit">Uygula</button>
             @if (hasFilters)
@@ -102,7 +114,7 @@
         <div class="admin-empty">
             @if (hasFilters)
             {
-                <p>Aramanıza veya seçtiğiniz duruma uyan başvuru bulunamadı.</p>
+                <p>Seçtiğiniz filtrelere uyan başvuru bulunamadı.</p>
             }
             else if (Model.Completed)
             {
@@ -128,6 +140,7 @@
                         <th scope="col">Staj tarihleri</th>
                         <th scope="col">Net staj günü</th>
                         <th scope="col">Durum</th>
+                        <th scope="col">OCR sonucu</th>
                         <th scope="col">Rapor</th>
                     </tr>
                 </thead>
@@ -149,6 +162,7 @@
                             <td class="admin-nowrap">@application.StartDate.ToString("dd.MM.yyyy") – @application.EndDate.ToString("dd.MM.yyyy")</td>
                             <td>@application.NetWorkDays.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))</td>
                             <td>@await Html.PartialAsync("_StatusBadge", application.Status)</td>
+                            <td>@row.ReadingStatus.GetDisplayName()</td>
                             <td>
                                 <a asp-controller="Report" asp-action="Details" asp-route-id="@application.Id"
                                    aria-label="@($"#{application.Id} numaralı başvurunun raporunu görüntüle")">Raporu aç</a>

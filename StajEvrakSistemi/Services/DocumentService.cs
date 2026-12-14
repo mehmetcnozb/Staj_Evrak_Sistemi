@@ -124,22 +124,45 @@ public class DocumentService
             throw new ForbiddenAccessException("403 Yetkisiz Erişim: Yalnızca kendi evraklarınızı görüntüleyebilirsiniz.");
 
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT Id, FilePath, UploadedAt, IsApproved, RejectionReason,
-                   StudentApprovalPresent, AdvisorApprovalPresent, EmployerFieldsComplete,
-                   EmployerStampPresent, EmployerSignaturePresent, ApprovalReviewedByUserId, ApprovalReviewedAt,
-                   StudentFieldsVerified, StudentFieldsVerifiedAt, InternshipFieldsVerified, InternshipFieldsVerifiedAt,
-                   ContactFieldsVerified, ContactFieldsVerifiedAt, ApplicationFieldsVerified, ApplicationFieldsVerifiedAt
-            FROM Documents WHERE InternshipId = $id ORDER BY Id;
-            """;
+        command.CommandText = $"{SelectDocuments} WHERE InternshipId = $id AND DocumentType = 'Ek16' ORDER BY Id;";
         command.Parameters.AddWithValue("$id", internshipId);
+        return ReadDocuments(command);
+    }
 
+    public IReadOnlyDictionary<int, Ek16Document> GetLatestEk16Documents(User admin)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        if (!admin.HasPermission(Permission.ViewAllInternships))
+            throw new ForbiddenAccessException("Tüm başvuruların belgelerini yalnızca yönetici görüntüleyebilir.");
+
+        using var connection = _database.GetConnection();
+        UserGuard.EnsureUserInDatabase(connection, null, admin);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            {SelectDocuments}
+            WHERE Id IN (SELECT MAX(Id) FROM Documents WHERE DocumentType = 'Ek16' GROUP BY InternshipId);
+            """;
+        return ReadDocuments(command).ToDictionary(document => document.InternshipId);
+    }
+
+    private const string SelectDocuments = """
+        SELECT Id, FilePath, UploadedAt, IsApproved, RejectionReason,
+               StudentApprovalPresent, AdvisorApprovalPresent, EmployerFieldsComplete,
+               EmployerStampPresent, EmployerSignaturePresent, ApprovalReviewedByUserId, ApprovalReviewedAt,
+               StudentFieldsVerified, StudentFieldsVerifiedAt, InternshipFieldsVerified, InternshipFieldsVerifiedAt,
+               ContactFieldsVerified, ContactFieldsVerifiedAt, ApplicationFieldsVerified, ApplicationFieldsVerifiedAt,
+               InternshipId
+        FROM Documents
+        """;
+
+    private static IReadOnlyList<Ek16Document> ReadDocuments(SqliteCommand command)
+    {
         var documents = new List<Ek16Document>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
             bool? Flag(int index) => reader.IsDBNull(index) ? null : reader.GetInt32(index) == 1;
-            var document = new Ek16Document(internshipId, reader.GetString(1))
+            var document = new Ek16Document(reader.GetInt32(20), reader.GetString(1))
             {
                 Id = reader.GetInt32(0),
                 UploadedAt = DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture,
