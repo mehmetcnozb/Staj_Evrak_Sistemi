@@ -3,6 +3,9 @@
     var application = Model.Application;
     var document = Model.Document;
     var admin = User.IsInRole(RolePermissions.RoleAdmin);
+    IReadOnlyList<string> documentIssues = admin
+        ? document?.RejectionReason?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []
+        : StudentCorrection.GetDocumentIssues(document);
     ViewData["Title"] = $"Başvuru #{application.Id} hata raporu";
 }
 
@@ -86,12 +89,12 @@
         {
             <p><a asp-action="Download" asp-route-id="@application.Id">Son Ek-16 belgesini indir</a></p>
         }
-        @if (document.RejectionReason is { } issues)
+        @if (documentIssues.Count > 0)
         {
             <div class="notice error">
                 <h3>Hatalı veya eksik alanlar</h3>
                 <ul>
-                    @foreach (var issue in issues.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    @foreach (var issue in documentIssues)
                     {
                         <li>@issue</li>
                     }
@@ -108,6 +111,11 @@
         }
     }
 </section>
+
+@if (admin && Model.Reading is not null)
+{
+    <partial name="_ReadingReport" model="Model" />
+}
 
 @if (admin && document is not null && application.Status == ApplicationStatus.UnderReview)
 {
