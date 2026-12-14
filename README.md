@@ -13,6 +13,7 @@ Mevcut ozellikler:
 *veri seti aktarimi        - admin, CSV ve JSON dosyalarindan ogrenci bilgilerini iceri aktarabiliyor. hatali satirlar raporlaniyor.Tekrarlanan kayitlarin yeniden eklenmesini onler.
 *basvuru yonetimi          - basvuru olusturma, goruntuleme, guncelleme, silme, islemleri bulunur. admin basvurulari duruma gore listeleyebilir.
 *ek-16 yukleme             - Word, PDF, JPEG ve PNG dosyalari kontrol edilip kaydedilebiliyor.
+*ek-16 okuma (OCR)         - metinli PDF ve Word dogrudan okunuyor. JPEG, PNG ve taranmis PDF Tesseract OCR ile okunuyor. egim duzeltiliyor, alanlar sablondaki basili etiketlerden bulunuyor. okunamayan alanlar ve imza/kase bolgeleri isaretleniyor.
 *bilgi karsilastirma       - son belgenin ogrenci bilgileri, staj tarihleri, iletisim alanlari, yariyili ve isyeri adi form ile karsilastiriliyor. veri setindeki ogrenci bilgileri ve mevcut iletisim degerleri de kontrol ediliyor. sonuc belgeye kaydediliyor. tek basina veri seti eslesmesi onay vermiyor.
 *muhendis ve onay kontrolu - en az 1 muhendis olmasi kontrol ediliyor. sayi 5'in altindaysa mezuniyet bolumu icin uyari bilgisi hazirlaniyor. belgede ayri muhendis sayisi okunmussa form ile de karsilastiriliyor. adminin son belge icin kaydettigi onay, imza ve kase incelemesi denetleniyor.
 *durum takibi              - degisiklik gecmisi tutuyor. tamamlanan basvurularda ogrencinin form guncellemesi ve silmesi engelleniyor. admin son Ek-16 dosyasini degistirebilir veya silebilir.
@@ -24,6 +25,9 @@ C#                     - uygulamanin yazildigi temel programlama dili
 .NET 8                 - C# kodlarini derlemek ve calistirmak icin kullanilan platform
 SQLite                 - kullanici, basvuru ve belge bilgilerini saklayan veri tabani
 Microsoft.Data.Sqlite  - C# uygulamasinin SQLite veritabani ile  iletisim kurmasini saglayan paket.
+PdfPig, DotnetPoi      - metinli PDF ve DOC dosyalarindan yazi cikaran paketler.
+Tesseract 5.2.0        - goruntudeki yaziyi okuyan OCR motoru. Turkce ve Ingilizce dil verisi tessdata klasorunde.
+Docnet.Core 2.6.0      - taranmis PDF sayfalarini OCR icin goruntuye ceviren paket.
 ---------------------------------------------------------------------------------------------
 Kurulum ve calistirma
 
@@ -56,10 +60,11 @@ bir öğrencinin kimlik, öğrenci numarası ve iletişim bilgileriyle bir test 
 
 Ogrenci staj tarihlerini ve haftalik gunlerini secer, formu kaydeder ve Ek-16 yukler.
 Yuklemede dosya bicimi ve uzantisi kontrol ediliyor. JPEG ve PNG yuklenebiliyor.
-Vizede metin iceren PDF, DOC ve DOCX dosyalarindaki etiketli alanlar otomatik okunuyor.
+Metin iceren PDF, DOC ve DOCX dosyalarindaki etiketli alanlar otomatik okunuyor.
+JPEG, PNG ve taranmis PDF dosyalari OCR ile okunuyor (ayrintilar asagida "OCR ve el yazisi okuma" bolumunde).
 Inceleme baslatilinca okunan alanlar admin ekraninda gorunuyor. Admin imza ve kase
 durumunu isaretleyip form ve veri setiyle karsilastirmayi kaydediyor. Okunamayan alanlar
-ve uyusmazliklar ogrencinin raporunda listeleniyor. Taranmis belge ve el yazisi icin OCR final kapsaminda.
+ve uyusmazliklar ogrencinin raporunda listeleniyor.
 
 Admin Tamamlandi sekmesinden son Ek-16 dosyasini degistirebilir veya silebilir.
 Bu islemler onceki onayi kaldirir. Yeni dosya icin yeni teslim tarihi kaydedilir.
@@ -136,6 +141,7 @@ Staj_Evrak_Sistemi/
             OfficialStudentRecord.cs (Adminin yukledigi referans veri setindeki bir ogrenci kaydini temsil eder. ogrenci, kimlik, uyruk, ogrenim ve iletisim bilgilerini iserir.InternshipApplication.cs ile karsilastirilirken kullanilir. )
             Ek16ComparisonResult.cs (veri seti karsilastirmasinin sonucunu tasir. belge dogrulamasinda ilgili belge numarasini da icerir. kimlik, uyruk, tarih, gun, iletisim, yariyil, isyeri ve muhendis sayisi uyusmazliklarini listeler. belge karsilastirmasinda hesaplanan net gunleri de tasir.)
             ScannedDocumentComparisonResult.cs (belgeden okunan alanlarin form ile karsilastirma sonucunu tasir. IsMatched belgenin tum kurallari gectigini soylemez. ScannedDocumentFields modeli de bu dosyadadir.)
+            Ek16OcrResult.cs (OCR sonucunu tasir: belge numarasi, motor, egim acisi, alan okumalari (alan adi, etiket, deger, guven, durum, bolge), imza/kase bolgeleri ve ScannedDocumentFields. SuggestApprovalFields ile onay alanlari icin oneri uretir.)
             InternshipComparisonResult.cs (staj tarih ve gun karsilastirmasinin hatalarini, formdan ve belgeden hesaplanan net gunleri tasir.)
             StatusTransitionLog.cs (Basvurunun durum degisikligini temsil eder. onceki/yeni durum, islemi yapan kullanici, tarih ve gerekceyi icerir.)
             FailedLoginLog.cs (Basarisiz giris denemesini temsil eder. Kullanici bilgisi, kullanilan giris bilgisi, basarisizlik nedeni ve zamani icerir.)
@@ -150,7 +156,16 @@ Staj_Evrak_Sistemi/
             DatasetImportResult.cs	(Veri seti aktariminin sonuclarini tasir: eklenen, tekrarlanan ve hatali kayitlar gibi.)
             DocumentService.cs	(Ek-16 yukleme, listeleme ve silme islemlerini yapar. yuklemede dosyayi kontrol eder ve teslim zamanini sistem saatinden kaydeder. adminin son belge incelemesini de saklar. belge yuklenince veya silinince eski karsilastirma sonucu sifirlanir.)
             DocumentValidationException.cs	(Dosya kabul edilmediginde, ornegin formati uygun degilse veya dosya bossa, hata nedenlerini tasir.)
-            Ek16DocumentReader.cs (metin iceren PDF, DOC ve DOCX dosyalarindaki etiketli Ek-16 alanlarini okur.)
+            Ek16DocumentReader.cs (metin iceren PDF, DOC ve DOCX dosyalarindaki etiketli Ek-16 alanlarini okur. JPEG, PNG ve metni olmayan PDF dosyalarini OCR okuyucusuna gonderir.)
+            Ek16TextParser.cs (Ek-16 etiket listesi ve "Etiket: deger" satirlarini ScannedDocumentFields modeline ceviren ortak ayristirici. metin okuyucu ve OCR ayni kurallari kullanir.)
+            Ocr/
+                OcrEngine.cs (OCR motorlarinin soyut temel sinifi. Name, SupportsHandwriting ve RecognizeAsync uyeleri alt siniflarda yazilir.)
+                TesseractOcrEngine.cs (yerel Tesseract 5 motoru. internet ve hesap gerektirmez. OcrEngine dan turetilir.)
+                AzureReadOcrEngine.cs (istege bagli Azure AI Vision Read motoru. el yazisinda daha basarili. yalnizca anahtar verilirse kullanilir.)
+                Ek16PageImage.cs (OCR oncesi sayfa hazirligi: taranmis PDF'yi goruntuye cevirir, gurultuyu temizler, olcekler, egimi duzeltir, tablo cizgilerini siler, bolgedeki murekkep oranini olcer.)
+                Ek16OcrReader.cs (basili etiketleri bulur, etiketin yanindaki hucreyi okur, her alani okundu/dusuk guven/okunamadi/bos olarak isaretler, imza ve kase bolgelerini cikarir.)
+                Ek16FieldFormat.cs (OCR degerine alan turune gore kucuk duzeltmeler yapar ve bicim kontrolu uygular. ornegin +90 ile baslamayan telefon dusuk guven sayilir.)
+                OcrSetup.cs (appsettings'e gore motoru secer. --ocr-oku komut satiri denemesini icerir.)
             Ek16MatcherService.cs	(kayitli kullanicinin yetkisini ve basvuru sahipligini kontrol eder. referansi basvuru sahibine gore bulur. son belgenin ogrenci alanlarini form ve veri setiyle karsilastirir. staj tarihlerini, gun bilgilerini, iletisim alanlarini, yariyili ve isyeri adini da kontrol eder. okunmussa muhendis sayisini da karsilastirir. tumu uyusursa belgeye bagli dogrulama kaydeder ve hesaplanan net gunu gunceller.)
             InternshipService.cs	(Basvuru olusturma, guncelleme, silme ve listeleme islemlerini yapar. format, ogretim yili ve tarih araligini kontrol eder. net staj gununu hesaplar ve kaydeder. guncellemede eski karsilastirma sonucu, belgeye ait tum karsilastirma dogrulamalari ile belge onayi sifirlanir.)
             LoginResult.cs	(Giris isleminin sonucunu tasir: basarili giris, yanlis bilgiler veya kilitli hesap.)
@@ -174,7 +189,7 @@ Yapilacak isler
 
 Resmi tatil takviminin diger yillar icin genisletilmesi.
 
-Final asamasi icin OCR/HTR ve bos alan tespiti entegrasyonu.
+OCR analizinin yuklemeden sonra arka planda calistirilmasi, sonucun belge numarasiyla kaydedilmesi ve onay alanlarina baglanmasi (Ek16OcrResult hazir).
 
 Google Form aktarımını ekip test formunda doğrulama ve Ek-17 oluşturma.
 
@@ -238,7 +253,7 @@ Tum karsilastirmalar birlikte basariliysa basvuruya Ek16Verified kaydediliyor. b
 Onay ve tamamlanma icin son belgenin tum karsilastirma dogrulamalarini gecmesi ve zamanlarinin kayitli olmasi gerekiyor. eski bir belgenin sonucu yeni belge icin kullanilamiyor.
 Uyusmazlik varsa eski dogrulama ve belge onayi temizleniyor. basvuru guncellemesi ve yeni belge yukleme de yeniden karsilastirma gerektiriyor.
 Eski veritabanlari ilk acilista yeni sutunlari aliyor. onceki karsilastirmalar yeni yariyil ve isyeri kontrolu yerine sayilmiyor. yeniden karsilastirma gerekiyor. kullanici, basvuru ve belge kayitlari silinmiyor.
-Bu asamada kontrol edilen belge alanlarinin okunmus degerleri metoda veriliyor. gercek belge okuyucunun bu degerleri ilgili dosyadan alip dogru belge numarasiyla gondermesi gerekiyor. otomatik okuma henuz hazir degil.
+Okunmus belge alanlari Ek16DocumentReader tarafindan ilgili dosyadan alinip dogru belge numarasiyla gonderiliyor. metinli dosyalar dogrudan, goruntuler OCR ile okunuyor.
 ---------------------------------------------------------------------------------------------
 Format kontrolleri
 Ogrenci numarasi bos birakilamaz. PDF bir uzunluk veya karakter deseni vermedigi icin harf, rakam veya belirli bir uzunluk zorunlulugu uygulanmiyor.
@@ -268,7 +283,7 @@ Muhendis sayisi 1 ile 4 arasindaysa mezun oldugu bolumu soran uyari bilgisi hazi
 Ogrenci ve staj danismani onay alanlari bos olmali. isveren bolumu eksiksiz, kase ve imza dolu olmali.
 Bu alanlarin inceleme sonucu DocumentApprovalFields ile tutuluyor. null henuz incelenmedi, false yok, true var demek. isveren bolumunde true eksiksiz dolduruldu demek.
 Admin son yuklenen belge icin DocumentService.RecordApprovalFields metoduyla inceleme sonucunu kaydedebiliyor. inceleyen admin ve inceleme zamani da saklaniyor. eksik veya hatali sonuc kaydedilir ama onaya izin vermez.
-Yönetici imza ve kaşe durumunu inceleme ekranında işaretler. Sistem sonucu kurallara göre kontrol eder. OCR entegrasyonu final kapsamındadır.
+Yönetici imza ve kaşe durumunu inceleme ekranında işaretler. Sistem sonucu kurallara göre kontrol eder. Görüntü belgelerde OCR, imza/kaşe bölgelerindeki mürekkebi ölçerek öneri üretir (Ek16OcrResult.SuggestApprovalFields); son kararı yönetici verir.
 Onaylandi ve Tamamlandi durumlarina geciste muhendis bilgileri, veri seti dogrulamasi ve son belgenin incelemesi yeniden kontrol ediliyor. dosya bulunamiyorsa veya dosya kurallara uymuyorsa gecis engelleniyor.
 Yeni belge yuklenince veya belge silinince onceki veri seti dogrulamasi sifirlaniyor. yeni belge eski belgenin inceleme sonucunu kullanamiyor.
 Basvuru guncellenince veri seti dogrulamasi ve belge onayi sifirlaniyor. tamamlanmadan once yeniden dogrulama gerekiyor.
@@ -291,3 +306,63 @@ Varsayilan 30 dakikalik oturum suresi ve ayni kullanicinin yeni girisinde onceki
 Ogrenci numarasinda ek karakter/uzunluk kurali, faksta telefon bicimi ve yariyilda yalniz Guz/Bahar kabul etme kisiti kaldirildi.
 Onaylanan 1 Eylul - 31 Agustos yil araligi, 30 takvim gunu teslim suresi, kimlik kontrolleri ve muhendis/onay kurallari korunuyor.
 Eski veritabanindaki LockoutEnd gibi kullanilmayan sutunlar veri kaybi olmasin diye tutuluyor. yeni tablolar bu sutunu olusturmuyor ve hesap kilidi bu sutuna gore acilmiyor.
+
+---------------------------------------------------------------------------------------------
+OCR ve el yazisi okuma
+
+Hangi dosya nasil okunuyor:
+Metinli PDF, DOC, DOCX -> yazi dogrudan cikariliyor (OCR gerekmez).
+JPEG, PNG              -> OCR.
+Taranmis PDF           -> secilebilir metin yoksa sayfalar 300 dpi goruntuye cevrilip OCR ile okunuyor (en fazla 4 sayfa).
+
+Algoritma (Ek16OcrReader + Ek16PageImage):
+1. Goruntu griye cevrilir, ozgun cozunurlukte 3x3 medyan suzgecle gurultu temizlenir, A4 icin yaklasik 300 dpi'ye olceklenir.
+2. Soluk taramalarda kontrast gerilir. Leptonica ile egim bulunur, gri ve renkli goruntu ayni aciyla dondurulur.
+3. Tablo cizgileri (uzun duz murekkep kosulari) silinir. cizgiler Tesseract'in hucre icindeki yazilari atlamasina yol aciyordu.
+4. OCR motoru kelimeleri konum ve guven degeriyle dondurur. kelimeler satirlara ayrilir.
+5. Ek-16 sablonundaki basili etiketler ("T.C. Kimlik No", "Staj Baslangic Tarihi" ...) bulunur. dusuk kaliteli taramada etiket de bozuk okunabildigi icin uzunluga gore sinirli harf hatasina izin verilir (Levenshtein uzakligi).
+6. Etiketin sagindaki hucre deger bolgesidir. bolgedeki kelimeler birlestirilir.
+7. Her alan su durumlardan birini alir:
+   Read          - deger okundu, guven esigin (varsayilan 0.6) ustunde ve bicim uygun.
+   LowConfidence - deger okundu ama guven dusuk veya bicim tutmuyor (ornek: "+40 522..." telefon, @ olmayan e-posta).
+   Unreadable    - bolgede murekkep var ama yazi cikarilamadi.
+   Empty         - etiket bulundu, bolge bos.
+   NotFound      - etiket belgede bulunamadi.
+   Kontrol hanesi tutan 11 haneli kimlik numarasi, motorun guveni dusuk olsa da okundu kabul edilir.
+8. "Imza", "Kase", "Muhur" etiketlerinden onay bolgeleri cikarilir. bolgenin sahibi (ogrenci / danisman / isveren) ustundeki en yakin basliktan bulunur.
+   bolgedeki murekkep orani olculur (basili yazi, tablo cizgileri ve tek lekeler sayilmaz). kirmizi/mor murekkep kase olarak yorumlanir.
+9. Yalnizca Read durumundaki alanlar ScannedDocumentFields modeline aktarilir. LowConfidence ve Unreadable alanlar hata mesajinda listelenir, incelemede rapora duser ve onayi engeller.
+10. Kisa kenari 900 pikselden kucuk goruntuler OCR'a gonderilmez. "cozunurluk cok dusuk" uyarisi verilir.
+
+Paylasilan sonuc (Ek16OcrResult, Ek16OcrReader.ReadAsync(belge)):
+DocumentId, Engine, PageCount, SkewAngles
+Fields  -> Field (ScannedDocumentFields ozellik adi), Label, Value, Confidence (0-1), Status, Page, Region
+Marks   -> Owner (Student/Advisor/Employer/Unknown), Kind (Signature/Stamp/SignatureOrStamp), Region, InkRatio, StampColorRatio, IsFilled
+ScannedFields, UnreadableFields, EmptyFields, QualityWarning, SuggestApprovalFields()
+Ayni dosya icin sonuc bellekte tutulur. dosya degisirse yeniden okunur.
+
+Ayarlar (appsettings.json veya ortam degiskeni, ornek: Ocr__MinConfidence=0.6):
+Ocr:TessdataPath   - dil verisi klasoru. varsayilan: proje klasorundeki tessdata.
+Ocr:Languages      - varsayilan tur+eng.
+Ocr:MinConfidence  - Read sayilmak icin en dusuk guven. varsayilan 0.6.
+Ocr:Azure:Endpoint ve Ocr:Azure:Key - verilirse el yazisi icin Azure AI Vision Read kullanilir. bu durumda belge goruntusu Azure'a gonderilir.
+
+Komut satirindan deneme (web uygulamasinin kullandigi okuma yolu; JSON yazar):
+
+```sh
+dotnet run --project StajEvrakSistemi -- --ocr-oku ornek-ek16.jpg
+```
+
+Ocr__Debug=1 ortam degiskeniyle ham OCR kelimeleri yazilir ve hazirlanan goruntu gecici klasore kaydedilir.
+
+OCR kontrolleri (el yazili, kasesiz, bos, dusuk cozunurluk, taranmis PDF ve Word ornekleri; tests/Ocr/Ornekler):
+
+```sh
+dotnet run --project tests/Ocr
+```
+
+Sinirlamalar:
+Tesseract basili yazida guclu, el yazisinda zayiftir. bazi rakamlar yuksek guvenle yanlis okunabilir (ornek 31 yerine 21).
+bu tur hatalar form/veri seti karsilastirmasinda uyusmazlik olarak raporlanir ve onayi engeller; yine de gercek el yazisi icin Azure secenegi onerilir.
+Alan bolgeleri sabit koordinatla degil basili etiketlerle bulunur; resmi sablondaki etiket adlari Ek16TextParser'daki listede olmalidir.
+Imza/kase karari murekkep olcumune dayanir; imzanin kime ait oldugu dogrulanmaz. son karari yonetici verir.
