@@ -109,6 +109,11 @@
         </div>
     </form>
 
+    @if (Model.Completed && TempData["Ek17SelectionError"] is string selectionError)
+    {
+        <p class="notice error" role="alert">@selectionError</p>
+    }
+
     @if (Model.Applications.Count == 0)
     {
         <div class="admin-empty">
@@ -129,11 +134,21 @@
     }
     else
     {
+        @if (Model.Completed)
+        {
+            <form id="ek17-selection" asp-action="PreviewEk17" method="post" class="actions">
+                <button type="submit" class="secondary">Ek-17 seçimini önizle</button>
+            </form>
+        }
         <div class="table-scroll admin-table" tabindex="0" role="region" aria-label="@heading tablosu">
             <table>
                 <thead>
                     <tr>
                         <th scope="col">Başvuru no</th>
+                        @if (Model.Completed)
+                        {
+                            <th scope="col">Ek-17 seçimi</th>
+                        }
                         <th scope="col">Öğrenci</th>
                         <th scope="col">İşyeri</th>
                         <th scope="col">Öğretim yılı</th>
@@ -150,6 +165,13 @@
                         var application = row.Application;
                         <tr>
                             <th scope="row">#@application.Id</th>
+                            @if (Model.Completed)
+                            {
+                                <td>
+                                    <input type="checkbox" form="ek17-selection" name="applicationIds" value="@application.Id"
+                                           aria-label="@($"{row.StudentName}, #{application.Id} numaralı başvuruyu Ek-17 için seç")" />
+                                </td>
+                            }
                             <td>
                                 <strong>@row.StudentName</strong>
                                 @if (row.StudentNumber is { } number)

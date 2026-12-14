@@ -33,6 +33,38 @@ public sealed class AdminController(
     }
 
     [HttpPost]
+    public IActionResult PreviewEk17([FromForm] int[]? applicationIds)
+    {
+        if (!ModelState.IsValid || applicationIds?.Any(id => id <= 0) == true)
+            return BadRequest();
+
+        if (applicationIds is not { Length: > 0 })
+        {
+            TempData["Ek17SelectionError"] = "Ek-17 için en az bir tamamlanan başvuru seçin.";
+            return RedirectToAction(nameof(Index), new { completed = true });
+        }
+
+        var admin = HttpContext.GetCurrentUser();
+        var selectedIds = applicationIds.ToHashSet();
+        var selected = internships.GetCompletedApplications(admin)
+            .Where(application => selectedIds.Contains(application.Id))
+            .OrderByDescending(application => application.Id)
+            .ToArray();
+
+        if (selected.Length != selectedIds.Count)
+        {
+            TempData["Ek17SelectionError"] = "Seçimde artık tamamlanmış durumda olmayan veya bulunamayan başvurular var. Listeyi kontrol edip yeniden seçin.";
+            return RedirectToAction(nameof(Index), new { completed = true });
+        }
+
+        var students = internships.GetApplicationStudents(admin);
+        var rows = selected.Select(application => new Ek17PreviewRow(application,
+            students.GetValueOrDefault(application.StudentId))).ToArray();
+
+        return View(rows);
+    }
+
+    [HttpPost]
     public async Task<IActionResult> ImportDataset(IFormFile? dataset, CancellationToken cancellationToken)
     {
         if (dataset is null || dataset.Length == 0)
