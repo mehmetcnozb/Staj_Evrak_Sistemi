@@ -12,8 +12,12 @@ public sealed record StudentApplicationDetails(
 {
     public bool CanUpload => CanModify;
 
-    public string? CorrectionNote => StudentCorrection.GetReason(Application.Status,
-        History.Select(entry => entry.Transition), Documents.LastOrDefault());
+    public Ek16Document? LatestDocument => Documents.LastOrDefault();
+
+    public IReadOnlyList<string> DocumentIssues => StudentCorrection.GetDocumentIssues(LatestDocument);
+
+    public string? CorrectionNote => StudentCorrection.GetAdminNote(Application.Status,
+        History.Select(entry => entry.Transition));
 }
 
 public sealed record StudentStatusChange(StatusTransitionLog Transition, string? ActorName);

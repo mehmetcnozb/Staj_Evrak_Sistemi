@@ -1,0 +1,87 @@
+@model ApplicationReport
+@{
+    var reading = Model.Reading!;
+    var status = Model.Document.GetReadingStatus();
+    int readCount = reading.Fields.Count(field => !string.IsNullOrWhiteSpace(field.ReadValue));
+}
+
+<section class="card" aria-labelledby="ek16-reading-heading">
+    <h2 id="ek16-reading-heading">Ek-16 OCR ve alan karşılaştırması</h2>
+    <p>Kayıtlı kontrol durumu <strong>@status.GetDisplayName()</strong></p>
+    @if (Model.ReadError is { } error)
+    {
+        <div class="notice error">
+            @foreach (var message in error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                <div>@message</div>
+            }
+        </div>
+    }
+    else
+    {
+        <p>Belgeden @readCount alan okundu.</p>
+    }
+    @if (reading.GeneralIssues.Count > 0)
+    {
+        <ul class="notice error">
+            @foreach (var issue in reading.GeneralIssues)
+            {
+                <li>@issue</li>
+            }
+        </ul>
+    }
+
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Ek-16 alan karşılaştırma tablosu">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Alan</th>
+                    <th scope="col">Okunan değer</th>
+                    <th scope="col">Beklenen değer</th>
+                    <th scope="col">Hata nedeni</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var field in reading.Fields)
+                {
+                    <tr>
+                        <th scope="row">@field.Label</th>
+                        <td>
+                            @(field.ReadValue ?? "—")
+                            @if (field.OcrStatus is { } ocrStatus)
+                            {
+                                <div><small>@ocrStatus</small></div>
+                            }
+                        </td>
+                        <td>
+                            @if (field.ApplicationValue is { Length: > 0 } form && field.DatasetValue is { } dataset && form != dataset)
+                            {
+                                <div><small>Başvuru</small> @form</div>
+                                <div><small>Veri seti</small> @dataset</div>
+                            }
+                            else
+                            {
+                                @(field.DatasetValue ?? field.ApplicationValue ?? "—")
+                            }
+                        </td>
+                        <td>
+                            @if (field.Issues.Count == 0)
+                            {
+                                <text>—</text>
+                            }
+                            else
+                            {
+                                <ul>
+                                    @foreach (var issue in field.Issues)
+                                    {
+                                        <li>@issue</li>
+                                    }
+                                </ul>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

@@ -63,6 +63,9 @@ Console.WriteLine("Boş form");
 var blank = await reader.ReadUncachedAsync(3, Path.Combine(samples, "ek16_bos.png"), "png");
 Check(blank.Fields.All(field => field.Status != OcrFieldStatus.Read), "hiçbir alan okunmuş sayılmadı");
 Check(blank.EmptyFields.Count >= 15, $"boş alanlar işaretlendi ({blank.EmptyFields.Count})");
+var (_, blankError) = documentReader.Read(new Ek16Document(3, Path.Combine(samples, "ek16_bos.png")));
+Check(blankError?.Contains("boş alanlar", StringComparison.Ordinal) == true,
+    "boş formun inceleme raporu boş alanları ayrı bildirir");
 
 Console.WriteLine("Çok düşük çözünürlük");
 var lowQuality = await reader.ReadUncachedAsync(4, Path.Combine(samples, "ek16_dusuk_kalite.jpg"), "jpg");

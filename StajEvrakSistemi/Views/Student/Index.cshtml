@@ -59,10 +59,7 @@
             {
                 <p><strong>Yönetici gerekçesi:</strong> @row.CorrectionNote</p>
             }
-            else
-            {
-                <p>Yönetici gerekçesi kaydedilmemiş. Başvuru ayrıntılarını ve hata raporunu inceleyin.</p>
-            }
+            <p><a asp-action="Details" asp-route-id="@row.Application.Id" asp-fragment="ek16-kontrol">Ek-16 kontrol sonucunu incele</a></p>
         </div>
         @if (row.CanUploadDocument)
         {

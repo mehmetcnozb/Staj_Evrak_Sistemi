@@ -102,6 +102,18 @@ public class Ek16MatcherService
         User user, int applicationId, int documentId, ScannedDocumentFields scanned) =>
         CompareScannedDocumentWithDataset(user, applicationId, documentId, scanned, approval: null);
 
+    internal Ek16ComparisonResult PreviewDocumentComparison(User admin, int applicationId, int documentId,
+        ScannedDocumentFields scanned, string? readError)
+    {
+        if (admin.Role != UserRole.Admin || !admin.HasPermission(Permission.ReviewDocument))
+            throw new ForbiddenAccessException("Bu işlemi yalnızca yönetici yapabilir.");
+
+        using var connection = _database.GetConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        var app = LoadAuthorizedApplication(connection, transaction, admin, applicationId);
+        return CompareDocument(connection, transaction, app, documentId, scanned, readError);
+    }
+
     public void ReviewScannedDocument(User admin, int applicationId, int documentId, ScannedDocumentFields scanned,
         DocumentApprovalFields approval, string? readError = null)
     {
@@ -147,24 +159,12 @@ public class Ek16MatcherService
             throw new InvalidOperationException("Başvurunun mevcut durumunda inceleme kaydedilemez.");
         DateTime uploadedAt = GetLatestDocumentUploadTime(connection, transaction, applicationId, documentId);
 
-        // Referans kayit belgedeki baska bir kisiye gore degil, basvuru sahibine gore secilir.
-        var reference = Compare(connection, transaction, app);
-        var internship = GetInternshipComparison(app, scanned);
-        var readIssues = readError is null ? Array.Empty<Ek16Discrepancy>()
-            : new[] { new Ek16Discrepancy(Ek16Field.Record, null, null, readError) };
-        var discrepancies = reference.Discrepancies.Concat(readIssues).Concat(GetScannedDiscrepancies(app, scanned))
-            .Concat(CompareOptionalDatasetFields(reference.MatchedRecord, scanned))
-            .Concat(internship.Discrepancies)
-            .Concat(ContactDocumentValidator.Compare(GetApplicationDetails(app), scanned))
-            .Concat(ApplicationDocumentValidator.Compare(GetApplicationDetails(app), scanned)).Distinct().ToArray();
-        var result = new Ek16ComparisonResult(app.Id, app.StudentId, app.StudentNumber, app.FullName,
-            reference.MatchedRecord, discrepancies, reference.ComparedAt, documentId,
-            internship.CalculatedWorkDays, internship.DocumentCalculatedWorkDays);
+        var result = CompareDocument(connection, transaction, app, documentId, scanned, readError);
         SaveVerification(connection, transaction, result, documentId);
 
         if (approval is not null)
         {
-            var errors = discrepancies.Select(item => item.Message)
+            var errors = result.Discrepancies.Select(item => item.Message)
                 .Concat(EngineerApprovalValidator.GetEngineerErrors(GetApplicationDetails(app)))
                 .Concat(EngineerApprovalValidator.GetDocumentApprovalErrors(approval))
                 .Concat(InternshipDateValidator.GetDocumentDeliveryErrors(uploadedAt, app.StartDate))
@@ -178,6 +178,24 @@ public class Ek16MatcherService
         }
 
         return result;
+    }
+
+    private Ek16ComparisonResult CompareDocument(SqliteConnection connection, SqliteTransaction transaction,
+        ApplicationInfo app, int documentId, ScannedDocumentFields scanned, string? readError)
+    {
+        // Referans kayıt, belgeden okunan kimlik yerine başvuru sahibine göre seçilir.
+        var reference = Compare(connection, transaction, app);
+        var internship = GetInternshipComparison(app, scanned);
+        var readIssues = readError is null ? Array.Empty<Ek16Discrepancy>()
+            : new[] { new Ek16Discrepancy(Ek16Field.Record, null, null, readError) };
+        var discrepancies = reference.Discrepancies.Concat(readIssues).Concat(GetScannedDiscrepancies(app, scanned))
+            .Concat(CompareOptionalDatasetFields(reference.MatchedRecord, scanned))
+            .Concat(internship.Discrepancies)
+            .Concat(ContactDocumentValidator.Compare(GetApplicationDetails(app), scanned))
+            .Concat(ApplicationDocumentValidator.Compare(GetApplicationDetails(app), scanned)).Distinct().ToArray();
+        return new Ek16ComparisonResult(app.Id, app.StudentId, app.StudentNumber, app.FullName,
+            reference.MatchedRecord, discrepancies, reference.ComparedAt, documentId,
+            internship.CalculatedWorkDays, internship.DocumentCalculatedWorkDays);
     }
 
     private static void SaveReviewedFields(SqliteConnection connection, SqliteTransaction transaction,

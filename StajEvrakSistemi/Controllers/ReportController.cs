@@ -139,7 +139,7 @@ public sealed class ReportController(AuthService auth, InternshipService interns
 
             if (target == ApplicationStatus.Approved)
             {
-                var report = BuildReport(id);
+                var report = BuildReport(id, includeReadingPreview: false);
                 if (report.Document?.ApprovalReviewedAt is null || report.ReadFields is null)
                     throw new InvalidOperationException("Onaydan önce Ek-16 incelemesini kaydedin.");
 
@@ -177,12 +177,12 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         }
     }
 
-    private ApplicationReport BuildReport(int id, ReviewInput? input = null)
+    private ApplicationReport BuildReport(int id, ReviewInput? input = null, bool includeReadingPreview = true)
     {
         var user = HttpContext.GetCurrentUser();
         var application = internships.GetApplication(user, id);
         var document = documents.GetDocuments(user, id).LastOrDefault();
-        string name = user.Role == UserRole.Student ? user.FullName : auth.GetUser(application.StudentId)?.FullName ?? "";
+        var student = user.Role == UserRole.Student ? user : auth.GetUser(application.StudentId);
         var review = input ?? new ReviewInput
         {
             DocumentId = document?.Id ?? 0,
@@ -194,13 +194,24 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         };
         ScannedDocumentFields? fields = null;
         string? error = null;
-        if (user.Role == UserRole.Admin && document is not null && application.Status == ApplicationStatus.UnderReview)
-            (fields, error) = reader.Read(document);
+        Ek16ReadingReport? reading = null;
+        if (user.Role == UserRole.Admin && document is not null
+            && (includeReadingPreview || application.Status == ApplicationStatus.UnderReview))
+        {
+            var documentReading = reader.ReadDetailed(document);
+            (fields, error) = (documentReading.Fields, documentReading.Error);
+            if (includeReadingPreview)
+            {
+                var comparison = matcher.PreviewDocumentComparison(user, id, document.Id, fields, error);
+                reading = Ek16ReadingReport.Create(application, student as Student, fields, comparison, error, documentReading.Ocr);
+            }
+        }
         var showTransfer = user.Role == UserRole.Admin && application.Status == ApplicationStatus.Completed && document is not null
             && !string.IsNullOrWhiteSpace(application.GoogleFormUrl);
         var transfer = showTransfer ? googleFormTransfers.GetSummary(id, document!.Id) : null;
         var setupError = showTransfer && transfer?.Status != GoogleFormTransferStatus.Succeeded
             ? googleFormCompletion.GetMappingError(application.GoogleFormUrl) ?? googleFormClient.ConfigurationError : null;
-        return new ApplicationReport(application, name, document, workflow.GetHistory(id), review, fields, error, transfer, setupError);
+        return new ApplicationReport(application, student?.FullName ?? "", document, workflow.GetHistory(id), review,
+            fields, error, transfer, setupError, reading);
     }
 }

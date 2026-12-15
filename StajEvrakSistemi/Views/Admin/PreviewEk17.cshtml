@@ -1,0 +1,53 @@
+@using System.Globalization
+@model IReadOnlyList<Ek17PreviewRow>
+@{
+    ViewData["Title"] = "Ek-17 seçimi";
+    var turkish = CultureInfo.GetCultureInfo("tr-TR");
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-panel.css" asp-append-version="true" />
+}
+
+<p><a asp-action="Index" asp-route-completed="true" class="back-link">Tamamlanan başvurulara dön</a></p>
+<section class="card" aria-labelledby="ek17-heading">
+    <h1 id="ek17-heading">Ek-17 seçimi</h1>
+    <p>@Model.Count tamamlanan başvuru seçildi.</p>
+    <form asp-action="DownloadEk17" method="post" class="actions">
+        @foreach (var row in Model)
+        {
+            <input type="hidden" name="applicationIds" value="@row.Application.Id" />
+        }
+        <button type="submit">Ek-17 Excel dosyasını indir</button>
+    </form>
+    <div class="table-scroll admin-table" tabindex="0" role="region" aria-label="Ek-17 için seçilen başvurular">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Başvuru no</th>
+                    <th scope="col">Öğrenci no</th>
+                    <th scope="col">Ad soyad</th>
+                    <th scope="col">Bölüm</th>
+                    <th scope="col">İşyeri</th>
+                    <th scope="col">Staj tarihleri</th>
+                    <th scope="col">Net staj günü</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model)
+                {
+                    var application = row.Application;
+                    <tr>
+                        <th scope="row">#@application.Id</th>
+                        <td>@(row.Student?.StudentNumber ?? "—")</td>
+                        <td>@row.StudentName</td>
+                        <td>@(application.Department ?? "—")</td>
+                        <td>@application.CompanyName</td>
+                        <td class="admin-nowrap">@application.StartDate.ToString("dd.MM.yyyy", turkish) – @application.EndDate.ToString("dd.MM.yyyy", turkish)</td>
+                        <td>@application.NetWorkDays.ToString("0.##", turkish)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

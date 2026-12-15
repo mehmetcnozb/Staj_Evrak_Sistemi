@@ -7,6 +7,8 @@
 
 @{
     var application = Model.Application;
+    var latestDocument = Model.LatestDocument;
+    var documentIssues = Model.DocumentIssues;
     var turkey = CultureInfo.GetCultureInfo("tr-TR");
     var workDays = application.WorkDays.OrderBy(day => ((int)day + 6) % 7)
         .Select(turkey.DateTimeFormat.GetDayName);
@@ -24,6 +26,7 @@
 </div>
 <nav class="tabs section-links" aria-label="Başvuru bölümleri">
     <a href="#basvuru-bilgileri">Başvuru bilgileri</a>
+    <a href="#ek16-kontrol">Ek-16 kontrol sonucu</a>
     <a href="#ek16-yukle">Ek-16 belgesi</a>
     <a href="#durum-gecmisi">Durum geçmişi</a>
 </nav>
@@ -43,10 +46,7 @@
         {
             <p class="student-transition-note"><strong>Yönetici gerekçesi</strong><br />@correctionNote</p>
         }
-        else
-        {
-            <p>Bu başvuru için kayıtlı bir düzeltme gerekçesi bulunamadı.</p>
-        }
+        <p><a href="#ek16-kontrol">Ek-16 kontrol sonucunu incele</a></p>
         @if (Model.CanUpload)
         {
             <a href="#ek16-yukle" class="button attention">Düzelt ve yeniden yükle</a>
@@ -70,13 +70,49 @@
             <div><dt>Staj evrağı teslim formu</dt><dd><a href="@application.GoogleFormUrl" rel="noreferrer">Google Form bağlantısını aç</a></dd></div>
         }
     </dl>
-    <div class="actions">
-        @if (Model.CanModify)
-        {
+    @if (Model.CanModify)
+    {
+        <div class="actions">
             <a asp-action="Edit" asp-route-id="@application.Id" class="button">Başvuruyu düzenle</a>
+        </div>
+    }
+</section>
+
+<section class="card" id="ek16-kontrol" tabindex="-1" aria-labelledby="review-heading">
+    <h2 id="review-heading">Ek-16 kontrol sonucu</h2>
+    @if (latestDocument is null)
+    {
+        <p>Kontrol için önce Ek-16 belgesini yükleyin.</p>
+    }
+    else
+    {
+        <p>Son yüklenen belge · Ek-16 #@latestDocument.Id</p>
+        @if (documentIssues.Count > 0)
+        {
+            <div class="notice error">
+                <h3>Düzeltilecek alanlar</h3>
+                <ul>
+                    @foreach (var issue in documentIssues)
+                    {
+                        <li>@issue</li>
+                    }
+                </ul>
+            </div>
         }
-        <a asp-controller="Report" asp-action="Details" asp-route-id="@application.Id">Hata raporunu görüntüle</a>
-    </div>
+        else if (latestDocument.ApprovalReviewedAt is not null && application.Ek16Verified)
+        {
+            <p class="notice success">Kontrol edilen alanlarda eksik veya uyumsuz bilgi bulunmadı.</p>
+        }
+        else if (application.Status == ApplicationStatus.FaultyOrMissing)
+        {
+            <p>Bu belge için alan bazında bir düzeltme kaydedilmedi.</p>
+        }
+        else
+        {
+            <p>Bu belge için inceleme sonucu bekleniyor.</p>
+        }
+    }
+    <p><a asp-controller="Report" asp-action="Details" asp-route-id="@application.Id">Ek-16 hata raporunu aç</a></p>
 </section>
 
 <section class="card student-documents" id="ek16-yukle" tabindex="-1" aria-labelledby="ek16-heading">

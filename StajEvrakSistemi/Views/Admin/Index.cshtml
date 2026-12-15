@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Yönetici Paneli";
     var heading = Model.Completed ? "Tamamlanan başvurular" : "Tüm başvurular";
-    var hasFilters = Model.Search is not null || Model.Status.HasValue;
+    var hasFilters = Model.Search is not null || Model.Status.HasValue || Model.ReadingStatus.HasValue;
 }
 
 @section Styles {
@@ -85,6 +85,18 @@
                 </select>
             </label>
         }
+        <label for="ocr">
+            OCR sonucu
+            <select id="ocr" name="ocr">
+                <option value="">Tüm sonuçlar</option>
+                @foreach (var readingStatus in Enum.GetValues<Ek16ReadingStatus>())
+                {
+                    <option value="@readingStatus" selected="@(Model.ReadingStatus == readingStatus)">
+                        @readingStatus.GetDisplayName()
+                    </option>
+                }
+            </select>
+        </label>
         <div class="actions">
             <button type="submit">Uygula</button>
             @if (hasFilters)
@@ -97,12 +109,17 @@
         </div>
     </form>
 
+    @if (Model.Completed && TempData["Ek17SelectionError"] is string selectionError)
+    {
+        <p class="notice error" role="alert">@selectionError</p>
+    }
+
     @if (Model.Applications.Count == 0)
     {
         <div class="admin-empty">
             @if (hasFilters)
             {
-                <p>Aramanıza veya seçtiğiniz duruma uyan başvuru bulunamadı.</p>
+                <p>Seçtiğiniz filtrelere uyan başvuru bulunamadı.</p>
             }
             else if (Model.Completed)
             {
@@ -117,17 +134,29 @@
     }
     else
     {
+        @if (Model.Completed)
+        {
+            <form id="ek17-selection" asp-action="PreviewEk17" method="post" class="actions">
+                <button type="submit" asp-action="DownloadEk17">Ek-17 oluştur</button>
+                <button type="submit" class="secondary">Seçimi önizle</button>
+            </form>
+        }
         <div class="table-scroll admin-table" tabindex="0" role="region" aria-label="@heading tablosu">
             <table>
                 <thead>
                     <tr>
                         <th scope="col">Başvuru no</th>
+                        @if (Model.Completed)
+                        {
+                            <th scope="col">Ek-17 seçimi</th>
+                        }
                         <th scope="col">Öğrenci</th>
                         <th scope="col">İşyeri</th>
                         <th scope="col">Öğretim yılı</th>
                         <th scope="col">Staj tarihleri</th>
                         <th scope="col">Net staj günü</th>
                         <th scope="col">Durum</th>
+                        <th scope="col">OCR sonucu</th>
                         <th scope="col">Rapor</th>
                     </tr>
                 </thead>
@@ -137,6 +166,13 @@
                         var application = row.Application;
                         <tr>
                             <th scope="row">#@application.Id</th>
+                            @if (Model.Completed)
+                            {
+                                <td>
+                                    <input type="checkbox" form="ek17-selection" name="applicationIds" value="@application.Id"
+                                           aria-label="@($"{row.StudentName}, #{application.Id} numaralı başvuruyu Ek-17 için seç")" />
+                                </td>
+                            }
                             <td>
                                 <strong>@row.StudentName</strong>
                                 @if (row.StudentNumber is { } number)
@@ -149,6 +185,7 @@
                             <td class="admin-nowrap">@application.StartDate.ToString("dd.MM.yyyy") – @application.EndDate.ToString("dd.MM.yyyy")</td>
                             <td>@application.NetWorkDays.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))</td>
                             <td>@await Html.PartialAsync("_StatusBadge", application.Status)</td>
+                            <td>@row.ReadingStatus.GetDisplayName()</td>
                             <td>
                                 <a asp-controller="Report" asp-action="Details" asp-route-id="@application.Id"
                                    aria-label="@($"#{application.Id} numaralı başvurunun raporunu görüntüle")">Raporu aç</a>
