@@ -8,13 +8,27 @@ public sealed record Ek16ReadingReport(IReadOnlyList<Ek16ReadingField> Fields, I
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     internal static Ek16ReadingReport Create(InternshipApplication application, Student? student,
-        ScannedDocumentFields scanned, Ek16ComparisonResult comparison, string? readError)
+        ScannedDocumentFields scanned, Ek16ComparisonResult comparison, string? readError, Ek16OcrResult? ocr)
     {
         var record = comparison.MatchedRecord;
         var issues = comparison.Discrepancies.ToLookup(issue => issue.Field, issue => issue.Message);
+        var readings = ocr?.Fields.ToLookup(reading => reading.Field);
 
         Ek16ReadingField Field(Ek16Field field, string label, string? read, string? form = null, string? dataset = null)
-            => new(label, read, form, dataset, issues[field].Distinct().ToArray());
+        {
+            string property = field == Ek16Field.NetWorkDays ? nameof(ScannedDocumentFields.DeclaredWorkDays) : field.ToString();
+            var recognized = readings?[property].FirstOrDefault();
+            string? status = recognized?.Status switch
+            {
+                OcrFieldStatus.Read => "Okundu",
+                OcrFieldStatus.Empty => "Boş",
+                OcrFieldStatus.Unreadable => "Okunamadı",
+                OcrFieldStatus.LowConfidence => "Düşük güvenle okundu",
+                OcrFieldStatus.NotFound => "Etiket bulunamadı",
+                _ => null
+            };
+            return new(label, read ?? recognized?.Value, form, dataset, issues[field].Distinct().ToArray(), status);
+        }
 
         Ek16ReadingField[] fields =
         [
@@ -57,4 +71,4 @@ public sealed record Ek16ReadingReport(IReadOnlyList<Ek16ReadingField> Fields, I
 }
 
 public sealed record Ek16ReadingField(string Label, string? ReadValue, string? ApplicationValue,
-    string? DatasetValue, IReadOnlyList<string> Issues);
+    string? DatasetValue, IReadOnlyList<string> Issues, string? OcrStatus);

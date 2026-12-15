@@ -198,11 +198,12 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         if (user.Role == UserRole.Admin && document is not null
             && (includeReadingPreview || application.Status == ApplicationStatus.UnderReview))
         {
-            (fields, error) = reader.Read(document);
+            var documentReading = reader.ReadDetailed(document);
+            (fields, error) = (documentReading.Fields, documentReading.Error);
             if (includeReadingPreview)
             {
                 var comparison = matcher.PreviewDocumentComparison(user, id, document.Id, fields, error);
-                reading = Ek16ReadingReport.Create(application, student as Student, fields, comparison, error);
+                reading = Ek16ReadingReport.Create(application, student as Student, fields, comparison, error, documentReading.Ocr);
             }
         }
         var showTransfer = user.Role == UserRole.Admin && application.Status == ApplicationStatus.Completed && document is not null

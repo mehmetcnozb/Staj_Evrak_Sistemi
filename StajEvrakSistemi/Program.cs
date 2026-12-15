@@ -5,11 +5,20 @@ using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Data;
 using StajEvrakSistemi.Services;
 using StajEvrakSistemi.Services.GoogleForms;
+using StajEvrakSistemi.Services.Ocr;
 using StajEvrakSistemi.Web;
 
 bool createAdmin = args is ["--create-admin"];
 bool resetAdmins = args is ["--reset-admins"];
-var builder = WebApplication.CreateBuilder(createAdmin || resetAdmins ? [] : args);
+string? ocrFile = args is ["--ocr-oku", var file] ? file : null;
+var builder = WebApplication.CreateBuilder(createAdmin || resetAdmins || ocrFile is not null ? [] : args);
+
+if (ocrFile is not null)
+{
+    Environment.ExitCode = await OcrCommand.RunAsync(builder.Configuration, builder.Environment.ContentRootPath, ocrFile);
+    return;
+}
+
 FacultyEmailPolicy.Domain = builder.Configuration["AdminEmailDomain"] ?? FacultyEmailPolicy.DefaultDomain;
 string dataDirectory = Path.GetFullPath(builder.Configuration["StajDataDirectory"] ?? ".",
     builder.Environment.ContentRootPath);
@@ -37,6 +46,9 @@ builder.Services.AddSingleton<StatusWorkflowEngine>();
 builder.Services.AddSingleton<InternshipService>();
 builder.Services.AddSingleton<DatasetImportService>();
 builder.Services.AddSingleton<Ek16MatcherService>();
+builder.Services.AddSingleton(_ => OcrSetup.CreateEngine(builder.Configuration, builder.Environment.ContentRootPath));
+builder.Services.AddSingleton(services => new Ek16OcrReader(services.GetRequiredService<OcrEngine>(),
+    services.GetRequiredService<ILogger<Ek16OcrReader>>(), OcrSetup.MinConfidence(builder.Configuration)));
 builder.Services.AddSingleton<Ek16DocumentReader>();
 builder.Services.AddSingleton(services => new DocumentService(database,
     services.GetRequiredService<StatusWorkflowEngine>(), Path.Combine(dataDirectory, "uploads")));

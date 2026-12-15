@@ -10,7 +10,12 @@
     <p>Kayıtlı kontrol durumu <strong>@status.GetDisplayName()</strong></p>
     @if (Model.ReadError is { } error)
     {
-        <p class="notice error">@error</p>
+        <div class="notice error">
+            @foreach (var message in error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                <div>@message</div>
+            }
+        </div>
     }
     else
     {
@@ -41,7 +46,13 @@
                 {
                     <tr>
                         <th scope="row">@field.Label</th>
-                        <td>@(field.ReadValue ?? "—")</td>
+                        <td>
+                            @(field.ReadValue ?? "—")
+                            @if (field.OcrStatus is { } ocrStatus)
+                            {
+                                <div><small>@ocrStatus</small></div>
+                            }
+                        </td>
                         <td>
                             @if (field.ApplicationValue is { Length: > 0 } form && field.DatasetValue is { } dataset && form != dataset)
                             {
