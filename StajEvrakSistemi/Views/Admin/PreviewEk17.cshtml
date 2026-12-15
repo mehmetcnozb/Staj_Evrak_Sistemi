@@ -12,7 +12,14 @@
 <p><a asp-action="Index" asp-route-completed="true" class="back-link">Tamamlanan başvurulara dön</a></p>
 <section class="card" aria-labelledby="ek17-heading">
     <h1 id="ek17-heading">Ek-17 seçimi</h1>
-    <p>@Model.Count tamamlanan başvuru seçildi. Excel çıktısı için fakültenin Ek-17 şablonu gerekiyor.</p>
+    <p>@Model.Count tamamlanan başvuru seçildi.</p>
+    <form asp-action="DownloadEk17" method="post" class="actions">
+        @foreach (var row in Model)
+        {
+            <input type="hidden" name="applicationIds" value="@row.Application.Id" />
+        }
+        <button type="submit">Ek-17 Excel dosyasını indir</button>
+    </form>
     <div class="table-scroll admin-table" tabindex="0" role="region" aria-label="Ek-17 için seçilen başvurular">
         <table>
             <thead>

@@ -41,6 +41,7 @@ builder.Services.AddSingleton<Ek16DocumentReader>();
 builder.Services.AddSingleton(services => new DocumentService(database,
     services.GetRequiredService<StatusWorkflowEngine>(), Path.Combine(dataDirectory, "uploads")));
 builder.Services.AddSingleton<StudentDashboardService>();
+builder.Services.AddSingleton<Ek17ExportService>();
 var googleFormOptions = builder.Configuration.GetSection(GoogleFormOptions.SectionName).Get<GoogleFormOptions>() ?? new();
 builder.Services.AddSingleton(googleFormOptions);
 builder.Services.AddSingleton(new GoogleFormMapper(googleFormOptions));

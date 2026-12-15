@@ -137,7 +137,8 @@
         @if (Model.Completed)
         {
             <form id="ek17-selection" asp-action="PreviewEk17" method="post" class="actions">
-                <button type="submit" class="secondary">Ek-17 seçimini önizle</button>
+                <button type="submit" asp-action="DownloadEk17">Ek-17 oluştur</button>
+                <button type="submit" class="secondary">Seçimi önizle</button>
             </form>
         }
         <div class="table-scroll admin-table" tabindex="0" role="region" aria-label="@heading tablosu">

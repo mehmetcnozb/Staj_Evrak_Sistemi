@@ -44,18 +44,18 @@ public static class Ek17Workbook
         {
             var originalPage = ReadXml(archive, FormPart);
             var styles = ReadXml(archive, StylesPart);
-            var wrappedStyles = new Dictionary<int, int>();
+            var adjustedStyles = new Dictionary<(int Style, string Alignment), int>();
             for (int index = 0; index < pages.Length; index++)
             {
                 var page = new XDocument(originalPage);
-                FillPage(page, pages[index], styles, wrappedStyles);
+                FillPage(page, pages[index], styles, adjustedStyles);
                 if (index == 0)
                     WriteXml(archive, FormPart, page);
                 else
                     AddFormPage(archive, page, index + 1);
             }
 
-            if (wrappedStyles.Count > 0)
+            if (adjustedStyles.Count > 0)
                 WriteXml(archive, StylesPart, styles);
 
             // Şablondaki ortak dizilerin bazı kullanımları artık hücre içi metin olarak yazılıyor.
@@ -67,8 +67,10 @@ public static class Ek17Workbook
         return buffer.ToArray();
     }
 
-    private static void FillPage(XDocument sheet, FormPage page, XDocument styles, Dictionary<int, int> wrappedStyles)
+    private static void FillPage(XDocument sheet, FormPage page, XDocument styles,
+        Dictionary<(int Style, string Alignment), int> adjustedStyles)
     {
+        PreparePrintLayout(sheet.Root!);
         var cells = sheet.Descendants(S + "c").ToDictionary(cell => (string)cell.Attribute("r")!);
         if (!string.IsNullOrWhiteSpace(page.Period.Department))
             SetText(cells["B2"], $"KOCAELİ ÜNİVERSİTESİ {page.Period.Department} BÖLÜMÜ");
@@ -89,17 +91,30 @@ public static class Ek17Workbook
             var names = entry.FullName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             SetText(Cell('C'), names.Length > 1 ? string.Join(' ', names[..^1]) : names.FirstOrDefault());
             SetText(Cell('D'), names.Length > 1 ? names[^1] : null);
-            SetIdentity(Cell('E'), entry, styles, wrappedStyles);
-            SetNumber(Cell('F'), ExcelDate(entry.BirthDate));
+            SetIdentity(Cell('E'), entry, styles, adjustedStyles);
+            SetDate(Cell('F'), entry.BirthDate, styles, adjustedStyles);
             SetText(Cell('G'), entry.HealthAidCode);
-            SetNumber(Cell('H'), ExcelDate(entry.StartDate));
-            SetNumber(Cell('I'), ExcelDate(entry.EndDate));
+            SetDate(Cell('H'), entry.StartDate, styles, adjustedStyles);
+            SetDate(Cell('I'), entry.EndDate, styles, adjustedStyles);
             SetNumber(Cell('J'), XmlConvert.ToString(entry.NetWorkDays));
             SetText(Cell('M'), entry.CompanyName);
         }
     }
 
-    private static void SetIdentity(XElement cell, Ek17Entry entry, XDocument styles, Dictionary<int, int> wrappedStyles)
+    private static void PreparePrintLayout(XElement sheet)
+    {
+        // Kimlik numarası ile uyruk ayrı satırlarda okunabilsin ve form yazdırırken bölünmesin.
+        var identityColumn = sheet.Element(S + "cols")!.Elements(S + "col").Single(element =>
+            (int)element.Attribute("min")! == 5);
+        identityColumn.SetAttributeValue("width", "14");
+        sheet.AddFirst(new XElement(S + "sheetPr", new XElement(S + "pageSetUpPr", new XAttribute("fitToPage", "1"))));
+        var pageSetup = sheet.Element(S + "pageSetup")!;
+        pageSetup.SetAttributeValue("fitToWidth", "1");
+        pageSetup.SetAttributeValue("fitToHeight", "1");
+    }
+
+    private static void SetIdentity(XElement cell, Ek17Entry entry, XDocument styles,
+        Dictionary<(int Style, string Alignment), int> adjustedStyles)
     {
         if (string.IsNullOrWhiteSpace(entry.Nationality))
         {
@@ -109,20 +124,35 @@ public static class Ek17Workbook
 
         string nationality = entry.Nationality.Trim();
         SetText(cell, $"{entry.IdentityNumber}\n{nationality}");
+        ApplyAlignment(cell, styles, adjustedStyles, "wrapText");
+        cell.Parent!.SetAttributeValue("ht", XmlConvert.ToString(12.6 * (1 + Math.Ceiling(nationality.Length / 10.0))));
+    }
+
+    private static void SetDate(XElement cell, DateTime? date, XDocument styles,
+        Dictionary<(int Style, string Alignment), int> adjustedStyles)
+    {
+        SetNumber(cell, date is null ? null : XmlConvert.ToString(date.Value.Date.ToOADate()));
+        if (date is not null)
+            ApplyAlignment(cell, styles, adjustedStyles, "shrinkToFit");
+    }
+
+    private static void ApplyAlignment(XElement cell, XDocument styles,
+        Dictionary<(int Style, string Alignment), int> adjustedStyles, string property)
+    {
         int originalStyle = (int)cell.Attribute("s")!;
-        if (!wrappedStyles.TryGetValue(originalStyle, out int wrappedStyle))
+        var key = (originalStyle, property);
+        if (!adjustedStyles.TryGetValue(key, out int adjustedStyle))
         {
             var formats = styles.Root!.Element(S + "cellXfs")!;
             var existing = formats.Elements(S + "xf").ToArray();
             var format = new XElement(existing[originalStyle]);
-            format.Element(S + "alignment")!.SetAttributeValue("wrapText", "1");
-            wrappedStyle = existing.Length;
+            format.Element(S + "alignment")!.SetAttributeValue(property, "1");
+            adjustedStyle = existing.Length;
             formats.Add(format);
             formats.SetAttributeValue("count", existing.Length + 1);
-            wrappedStyles.Add(originalStyle, wrappedStyle);
+            adjustedStyles.Add(key, adjustedStyle);
         }
-        cell.SetAttributeValue("s", wrappedStyle);
-        cell.Parent!.SetAttributeValue("ht", XmlConvert.ToString(12.6 * (1 + Math.Ceiling(nationality.Length / 10.0))));
+        cell.SetAttributeValue("s", adjustedStyle);
     }
 
     private static void AddFormPage(ZipArchive archive, XDocument page, int pageNumber)
@@ -171,8 +201,6 @@ public static class Ek17Workbook
         document.Root.Add(new XElement(Types + "Override", new XAttribute("PartName", $"/{added}"),
             new XAttribute("ContentType", (string)type.Attribute("ContentType")!)));
     }
-
-    private static string? ExcelDate(DateTime? date) => date is null ? null : XmlConvert.ToString(date.Value.Date.ToOADate());
 
     private static void SetText(XElement cell, string? value)
     {

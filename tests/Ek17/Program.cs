@@ -21,12 +21,21 @@ using (var archive = Open(single))
     Check(Value(sheet, "E6") == "99000000001\nKanada" && Value(sheet, "G6") == "2", "kimlik, uyruk ve statü kodu metin olarak görünür");
     Check(Cell(sheet, "F6").Element(s + "v") is not null && Cell(sheet, "H6").Element(s + "v") is not null
         && Value(sheet, "J6") == "15.5", "tarihler ve yarım gün sayısı sayısal hücrede kalır");
+    int dateStyle = (int)Cell(sheet, "H6").Attribute("s")!;
+    var formats = Read(archive, "xl/styles.xml").Root!.Element(s + "cellXfs")!.Elements(s + "xf").ToArray();
+    Check((string?)formats[dateStyle].Attribute("numFmtId") == "164"
+        && (string?)formats[dateStyle].Element(s + "alignment")?.Attribute("shrinkToFit") == "1",
+        "dar tarih sütunu resmî biçimini korur ve değer hücreye sığar");
     Check(Value(sheet, "M6") == example.CompanyName && Cell(sheet, "M6").Element(s + "f") is null,
         "formül karakteriyle başlayan işyeri adı metin kalır");
     Check(Value(sheet, "K6") == "" && Value(sheet, "L6") == "" && Value(sheet, "B7") == "",
         "kayıt dışı alan ve kullanılmayan satırlar boş kalır");
     Check(sheet.Descendants(s + "mergeCell").Count() == 5 && Value(sheet, "B23") != "" && Value(sheet, "C31") != "",
         "başlık birleşimleri ile dipnot ve imza alanları korunur");
+    Check((string?)sheet.Root!.Element(s + "pageSetup")?.Attribute("fitToWidth") == "1"
+        && (string?)sheet.Root.Element(s + "pageSetup")?.Attribute("fitToHeight") == "1"
+        && (string?)sheet.Root.Element(s + "sheetPr")?.Element(s + "pageSetUpPr")?.Attribute("fitToPage") == "1",
+        "işletme sütunu ve imza bölümü aynı yazdırma sayfasında kalır");
 }
 
 var sameTerm = Enumerable.Range(1, 17).Select(number => example with

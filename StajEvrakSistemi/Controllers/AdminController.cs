@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Xml;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StajEvrakSistemi.Core;
@@ -15,9 +16,12 @@ public sealed class AdminController(
     InternshipService internships,
     DocumentService documents,
     DatasetImportService datasets,
+    Ek17ExportService ek17,
     ILogger<AdminController> logger) : Controller
 {
     private const int SearchMaxLength = 120;
+    private const string NoEk17Selection = "Ek-17 için en az bir tamamlanan başvuru seçin.";
+    private const string InvalidEk17Selection = "Seçimde artık tamamlanmış durumda olmayan veya bulunamayan başvurular var. Listeyi kontrol edip yeniden seçin.";
     private static readonly CompareInfo StudentNameComparison = CultureInfo.InvariantCulture.CompareInfo;
 
     [HttpGet]
@@ -39,10 +43,7 @@ public sealed class AdminController(
             return BadRequest();
 
         if (applicationIds is not { Length: > 0 })
-        {
-            TempData["Ek17SelectionError"] = "Ek-17 için en az bir tamamlanan başvuru seçin.";
-            return RedirectToAction(nameof(Index), new { completed = true });
-        }
+            return Ek17SelectionError(NoEk17Selection);
 
         var admin = HttpContext.GetCurrentUser();
         var selectedIds = applicationIds.ToHashSet();
@@ -52,16 +53,34 @@ public sealed class AdminController(
             .ToArray();
 
         if (selected.Length != selectedIds.Count)
-        {
-            TempData["Ek17SelectionError"] = "Seçimde artık tamamlanmış durumda olmayan veya bulunamayan başvurular var. Listeyi kontrol edip yeniden seçin.";
-            return RedirectToAction(nameof(Index), new { completed = true });
-        }
+            return Ek17SelectionError(InvalidEk17Selection);
 
         var students = internships.GetApplicationStudents(admin);
         var rows = selected.Select(application => new Ek17PreviewRow(application,
             students.GetValueOrDefault(application.StudentId))).ToArray();
 
         return View(rows);
+    }
+
+    [HttpPost]
+    public IActionResult DownloadEk17([FromForm] int[]? applicationIds)
+    {
+        if (!ModelState.IsValid || applicationIds?.Any(id => id <= 0) == true)
+            return BadRequest();
+        if (applicationIds is not { Length: > 0 })
+            return Ek17SelectionError(NoEk17Selection);
+
+        try
+        {
+            var workbook = ek17.CreateWorkbook(HttpContext.GetCurrentUser(), applicationIds.ToHashSet());
+            return workbook is null ? Ek17SelectionError(InvalidEk17Selection)
+                : File(workbook, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Ek-17.xlsx");
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or FormatException or JsonException or XmlException)
+        {
+            logger.LogWarning(error, "Ek-17 oluşturulamadı.");
+            return Ek17SelectionError("Ek-17 oluşturulamadı. Seçilen başvuruların kayıtlarını kontrol edin.");
+        }
     }
 
     [HttpPost]
@@ -148,4 +167,10 @@ public sealed class AdminController(
         (row.Student is not null && StudentNameComparison.IndexOf(row.Student.FullName.Replace('ı', 'i'), search,
             CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0) ||
         row.StudentNumber?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+
+    private RedirectToActionResult Ek17SelectionError(string message)
+    {
+        TempData["Ek17SelectionError"] = message;
+        return RedirectToAction(nameof(Index), new { completed = true });
+    }
 }
