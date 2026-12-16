@@ -347,9 +347,6 @@ public class StatusWorkflowEngine
     private static int EnsureReadyForApproval(
         SqliteConnection connection, SqliteTransaction transaction, int applicationId, ApplicationInfo application)
     {
-        if (!application.Ek16Verified)
-            throw new InvalidOperationException("Basvuru Ek-16 veri setiyle yeniden dogrulanmali.");
-
         var details = new InternshipApplication
         {
             AcademicYear = application.AcademicYear,
@@ -373,7 +370,8 @@ public class StatusWorkflowEngine
             SELECT Id, FilePath, StudentApprovalPresent, AdvisorApprovalPresent, EmployerFieldsComplete,
                    EmployerStampPresent, EmployerSignaturePresent, ApprovalReviewedByUserId, ApprovalReviewedAt, UploadedAt,
                    StudentFieldsVerified, StudentFieldsVerifiedAt, InternshipFieldsVerified, InternshipFieldsVerifiedAt,
-                   ContactFieldsVerified, ContactFieldsVerifiedAt, ApplicationFieldsVerified, ApplicationFieldsVerifiedAt
+                   ContactFieldsVerified, ContactFieldsVerifiedAt, ApplicationFieldsVerified, ApplicationFieldsVerifiedAt,
+                   RejectionReason, AnalysisJson
             FROM Documents WHERE InternshipId = $id AND DocumentType = 'Ek16' ORDER BY Id DESC LIMIT 1;
             """;
         command.Parameters.AddWithValue("$id", applicationId);
@@ -382,6 +380,15 @@ public class StatusWorkflowEngine
             throw new InvalidOperationException("Onay icin yuklenmis bir Ek-16 belgesi gerekli.");
 
         int documentId = reader.GetInt32(0);
+        if (!reader.IsDBNull(18))
+            throw new InvalidOperationException("Ek-16 raporundaki hatalar giderilmeden başvuru onaylanamaz.");
+        if (!application.Ek16Verified)
+            throw new InvalidOperationException("Başvuru Ek-16 veri setiyle yeniden doğrulanmalı.");
+        if (!reader.IsDBNull(19))
+        {
+            var reading = Ek16AnalysisStore.ParseResult(documentId, reader.GetString(19));
+            errors.AddRange(Ek16ReadingValidator.GetIssues(reading).Select(issue => issue.Message));
+        }
         if (reader.GetInt32(10) != 1 || reader.IsDBNull(11))
             errors.Add("Son belgenin ogrenci bilgileri basvuru ve veri setiyle karsilastirilmali.");
         if (reader.GetInt32(12) != 1 || reader.IsDBNull(13))

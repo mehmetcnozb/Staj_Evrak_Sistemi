@@ -102,8 +102,8 @@ public class Ek16MatcherService
         User user, int applicationId, int documentId, ScannedDocumentFields scanned) =>
         CompareScannedDocumentWithDataset(user, applicationId, documentId, scanned, approval: null);
 
-    internal Ek16ComparisonResult PreviewDocumentComparison(User admin, int applicationId, int documentId,
-        ScannedDocumentFields scanned, string? readError)
+    internal Ek16ComparisonResult PreviewDocumentComparison(User admin, int applicationId,
+        Ek16DocumentReading reading, DateTime uploadedAt)
     {
         if (admin.Role != UserRole.Admin || !admin.HasPermission(Permission.ReviewDocument))
             throw new ForbiddenAccessException("Bu işlemi yalnızca yönetici yapabilir.");
@@ -111,7 +111,7 @@ public class Ek16MatcherService
         using var connection = _database.GetConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
         var app = LoadAuthorizedApplication(connection, transaction, admin, applicationId);
-        return CompareDocument(connection, transaction, app, documentId, scanned, readError);
+        return CompareDocument(connection, transaction, app, reading, uploadedAt);
     }
 
     public void ReviewScannedDocument(User admin, int applicationId, int documentId, ScannedDocumentFields scanned,
@@ -157,44 +157,51 @@ public class Ek16MatcherService
             throw new ForbiddenAccessException("Tamamlanan belgeyi yalnızca yönetici değiştirebilir.");
         if (approval is not null && app.Status != expectedStatus)
             throw new InvalidOperationException("Başvurunun mevcut durumunda inceleme kaydedilemez.");
-        DateTime uploadedAt = GetLatestDocumentUploadTime(connection, transaction, applicationId, documentId);
+        var (uploadedAt, analysis) = GetLatestDocument(connection, transaction, applicationId, documentId);
 
-        var result = CompareDocument(connection, transaction, app, documentId, scanned, readError);
+        // Kayıtlı analiz varsa yalnızca son belgeye ait alanlar ve OCR bulguları kullanılır.
+        var reading = analysis ?? new Ek16DocumentReading(documentId, scanned, readError);
+        var result = CompareDocument(connection, transaction, app, reading, uploadedAt, approval);
         SaveVerification(connection, transaction, result, documentId);
 
         if (approval is not null)
         {
-            var errors = result.Discrepancies.Select(item => item.Message)
-                .Concat(EngineerApprovalValidator.GetEngineerErrors(GetApplicationDetails(app)))
-                .Concat(EngineerApprovalValidator.GetDocumentApprovalErrors(approval))
-                .Concat(InternshipDateValidator.GetDocumentDeliveryErrors(uploadedAt, app.StartDate))
-                .Distinct().ToArray();
+            var errors = result.Discrepancies.Select(item => item.Message).Distinct().ToArray();
             string? rejectionReason = errors.Length == 0 ? null : string.Join("\n", errors);
             if (expectedStatus == ApplicationStatus.UnderReview)
                 DocumentService.SaveApprovalFields(connection, transaction, user, documentId, approval, rejectionReason, result.ComparedAt);
             else if (rejectionReason is not null)
                 throw new InvalidOperationException($"Son onaylı Ek-16 yeniden doğrulanamadı. {rejectionReason}");
-            SaveReviewedFields(connection, transaction, documentId, scanned, result.MatchedRecord, rejectionReason);
+            SaveReviewedFields(connection, transaction, documentId, reading.Fields, result.MatchedRecord, rejectionReason);
         }
 
         return result;
     }
 
     private Ek16ComparisonResult CompareDocument(SqliteConnection connection, SqliteTransaction transaction,
-        ApplicationInfo app, int documentId, ScannedDocumentFields scanned, string? readError)
+        ApplicationInfo app, Ek16DocumentReading reading, DateTime uploadedAt, DocumentApprovalFields? approval = null)
     {
         // Referans kayıt, belgeden okunan kimlik yerine başvuru sahibine göre seçilir.
         var reference = Compare(connection, transaction, app);
+        var scanned = reading.Fields;
         var internship = GetInternshipComparison(app, scanned);
-        var readIssues = readError is null ? Array.Empty<Ek16Discrepancy>()
-            : new[] { new Ek16Discrepancy(Ek16Field.Record, null, null, readError) };
-        var discrepancies = reference.Discrepancies.Concat(readIssues).Concat(GetScannedDiscrepancies(app, scanned))
+        var readIssues = Ek16ReadingValidator.GetIssues(reading).ToArray();
+        var deliveryErrors = InternshipDateValidator.GetDocumentDeliveryErrors(uploadedAt, app.StartDate);
+        var approvalErrors = approval is null ? Array.Empty<string>() : EngineerApprovalValidator.GetDocumentApprovalErrors(approval);
+        var documentIssues = GetScannedDiscrepancies(app, scanned)
             .Concat(CompareOptionalDatasetFields(reference.MatchedRecord, scanned))
             .Concat(internship.Discrepancies)
             .Concat(ContactDocumentValidator.Compare(GetApplicationDetails(app), scanned))
-            .Concat(ApplicationDocumentValidator.Compare(GetApplicationDetails(app), scanned)).Distinct().ToArray();
+            .Concat(ApplicationDocumentValidator.Compare(GetApplicationDetails(app), scanned));
+        // Boş bir alan için genel "okunamadı" hatasını yineleme, diğer karşılaştırma sonuçlarını koru.
+        var unreadFields = readIssues.Select(issue => issue.Field).ToHashSet();
+        var discrepancies = reference.Discrepancies.Concat(readIssues)
+            .Concat(documentIssues.Where(issue => issue.OfficialValue is not null || !unreadFields.Contains(issue.Field)))
+            .Concat(deliveryErrors.Concat(approvalErrors)
+                .Select(message => new Ek16Discrepancy(Ek16Field.Record, null, null, message)))
+            .Distinct().ToArray();
         return new Ek16ComparisonResult(app.Id, app.StudentId, app.StudentNumber, app.FullName,
-            reference.MatchedRecord, discrepancies, reference.ComparedAt, documentId,
+            reference.MatchedRecord, discrepancies, reference.ComparedAt, reading.DocumentId,
             internship.CalculatedWorkDays, internship.DocumentCalculatedWorkDays);
     }
 
@@ -267,21 +274,22 @@ public class Ek16MatcherService
         return app;
     }
 
-    private static DateTime GetLatestDocumentUploadTime(
+    private static (DateTime UploadedAt, Ek16DocumentReading? Reading) GetLatestDocument(
         SqliteConnection connection, SqliteTransaction transaction, int applicationId, int documentId)
     {
         using var latest = connection.CreateCommand();
         latest.Transaction = transaction;
         latest.CommandText = """
-            SELECT Id, UploadedAt FROM Documents WHERE InternshipId = $id AND DocumentType = 'Ek16'
+            SELECT Id, UploadedAt, AnalysisJson FROM Documents WHERE InternshipId = $id AND DocumentType = 'Ek16'
             ORDER BY Id DESC LIMIT 1;
             """;
         latest.Parameters.AddWithValue("$id", applicationId);
         using var row = latest.ExecuteReader();
         if (!row.Read() || row.GetInt32(0) != documentId)
             throw new InvalidOperationException("Karşılaştırma son yüklenen Ek-16 belgesine ait olmalı.");
-        return DateTime.Parse(row.GetString(1), CultureInfo.InvariantCulture,
+        var uploadedAt = DateTime.Parse(row.GetString(1), CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        return (uploadedAt, row.IsDBNull(2) ? null : Ek16AnalysisStore.ParseResult(documentId, row.GetString(2)));
     }
 
     private static List<Ek16Discrepancy> GetScannedDiscrepancies(ApplicationInfo app, ScannedDocumentFields scanned)

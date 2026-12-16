@@ -105,22 +105,29 @@ public sealed record Ek16OcrResult(
     /// </summary>
     public DocumentApprovalFields SuggestApprovalFields()
     {
-        bool? Filled(Ek16MarkOwner owner)
+        bool? Filled(Ek16MarkOwner owner, Ek16MarkKind? kind = null)
         {
-            var marks = Marks.Where(mark => mark.Owner == owner).ToArray();
+            var marks = Marks.Where(mark => mark.Owner == owner && (kind is null || mark.Kind == kind)).ToArray();
             return marks.Length == 0 ? null : marks.Any(mark => mark.IsFilled);
         }
 
-        var employer = Marks.Where(mark => mark.Owner == Ek16MarkOwner.Employer).ToArray();
-        bool? stamp = employer.Length == 0 ? null
-            : employer.Any(mark => mark.StampLikely) ? true
-            : employer.All(mark => !mark.IsFilled) ? false : null;
-        bool? signature = employer.Length == 0 ? null : employer.Any(mark => mark.IsFilled);
+        // Ayrı imza ve kaşe kutuları varsa birindeki iz diğerini doğrulamaz.
+        var combined = Marks.Where(mark => mark.Owner == Ek16MarkOwner.Employer
+            && mark.Kind == Ek16MarkKind.SignatureOrStamp).ToArray();
+        bool? stamp = Filled(Ek16MarkOwner.Employer, Ek16MarkKind.Stamp);
+        bool? signature = Filled(Ek16MarkOwner.Employer, Ek16MarkKind.Signature);
+        if (combined.Length > 0)
+        {
+            bool filled = combined.Any(mark => mark.IsFilled);
+            signature ??= filled;
+            if (!stamp.HasValue && (!filled || combined.Any(mark => mark.StampLikely)))
+                stamp = filled;
+        }
 
-        var employerFieldNames = new[] { nameof(ScannedDocumentFields.CompanyName), nameof(ScannedDocumentFields.EngineerCount) };
-        var employerFields = Fields.Where(field => employerFieldNames.Contains(field.Field)).ToArray();
-        bool? employerComplete = employerFields.Length == 0 ? null
-            : employerFields.All(field => field.Status == OcrFieldStatus.Read) && signature == true;
+        // Yetkilinin adı, unvanı ve iletişim bilgileri ayrıca yönetici tarafından incelenir.
+        bool? employerComplete = Fields.Any(field => field.Status == OcrFieldStatus.Empty
+            && field.Field is nameof(ScannedDocumentFields.CompanyName) or nameof(ScannedDocumentFields.EngineerCount))
+            ? false : null;
 
         return new DocumentApprovalFields(Filled(Ek16MarkOwner.Student), Filled(Ek16MarkOwner.Advisor),
             employerComplete, stamp, signature);

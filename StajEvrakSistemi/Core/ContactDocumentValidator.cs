@@ -26,6 +26,8 @@ public static class ContactDocumentValidator
             (Ek16Field.Fax, application.Fax, scanned.Fax)
         })
         {
+            if (field == Ek16Field.Fax && (string.IsNullOrWhiteSpace(form) || string.IsNullOrWhiteSpace(document)))
+                continue;
             if (field != Ek16Field.Fax)
                 CheckFormat(errors, field, document, "Belgedeki");
             CompareValue(errors, field, form, document, "belge");

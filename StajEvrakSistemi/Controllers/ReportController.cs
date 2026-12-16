@@ -200,8 +200,7 @@ public sealed class ReportController(AuthService auth, InternshipService interns
             documentReading = analyses.GetResult(document.Id);
             if (includeReadingPreview && documentReading is not null)
             {
-                var comparison = matcher.PreviewDocumentComparison(user, id, documentReading.DocumentId,
-                    documentReading.Fields, documentReading.Error);
+                var comparison = matcher.PreviewDocumentComparison(user, id, documentReading, document.UploadedAt);
                 reading = Ek16ReadingReport.Create(application, student as Student, documentReading, comparison);
             }
         }

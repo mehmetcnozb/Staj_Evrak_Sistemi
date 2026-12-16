@@ -48,9 +48,11 @@ public sealed class Ek16AnalysisStore(DatabaseManager database)
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT AnalysisJson FROM Documents WHERE Id = $id AND DocumentType = 'Ek16';";
         command.Parameters.AddWithValue("$id", documentId);
-        if (command.ExecuteScalar() is not string json)
-            return null;
+        return command.ExecuteScalar() is string json ? ParseResult(documentId, json) : null;
+    }
 
+    internal static Ek16DocumentReading ParseResult(int documentId, string json)
+    {
         var reading = JsonSerializer.Deserialize<Ek16DocumentReading>(json);
         if (reading?.DocumentId != documentId || reading.Ocr is { } ocr && ocr.DocumentId != documentId)
             return new(documentId, Ek16TextParser.Empty, "Analiz sonucu bu Ek-16 belgesine ait değil.");

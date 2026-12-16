@@ -30,23 +30,26 @@ public static class EngineerApprovalValidator
         return Array.Empty<string>();
     }
 
-    public static IReadOnlyList<string> GetDocumentApprovalErrors(DocumentApprovalFields fields)
+    public static IReadOnlyList<string> GetDocumentApprovalErrors(DocumentApprovalFields fields, bool requireReview = true)
     {
         ArgumentNullException.ThrowIfNull(fields);
         var errors = new List<string>();
-        CheckField(errors, fields.StudentApprovalPresent, false, "Ogrenci onay alani");
-        CheckField(errors, fields.AdvisorApprovalPresent, false, "Staj danismani onay alani");
-        CheckField(errors, fields.EmployerFieldsComplete, true, "Isveren bolumu");
-        CheckField(errors, fields.EmployerStampPresent, true, "Isveren kasesi");
-        CheckField(errors, fields.EmployerSignaturePresent, true, "Isveren imzasi");
+        CheckField(fields.StudentApprovalPresent, false, "Öğrenci onay alanı");
+        CheckField(fields.AdvisorApprovalPresent, false, "Staj danışmanı onay alanı");
+        CheckField(fields.EmployerFieldsComplete, true, "İşveren bölümü");
+        CheckField(fields.EmployerStampPresent, true, "İşveren kaşesi");
+        CheckField(fields.EmployerSignaturePresent, true, "İşveren imzası");
         return errors;
-    }
 
-    private static void CheckField(List<string> errors, bool? present, bool expected, string label)
-    {
-        if (!present.HasValue)
-            errors.Add($"{label} henuz incelenmedi.");
-        else if (present.Value != expected)
-            errors.Add(expected ? $"{label} dolu olmali." : $"{label} bos olmali.");
+        void CheckField(bool? present, bool expected, string label)
+        {
+            if (!present.HasValue)
+            {
+                if (requireReview)
+                    errors.Add($"{label} henüz incelenmedi.");
+            }
+            else if (present.Value != expected)
+                errors.Add(expected ? $"{label} eksik." : $"{label} boş olmalı.");
+        }
     }
 }
