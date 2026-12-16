@@ -4,8 +4,12 @@ namespace StajEvrakSistemi.Web;
 
 public sealed record ApplicationReport(InternshipApplication Application, string StudentName, Ek16Document? Document,
     IReadOnlyList<StatusTransitionLog> History, ReviewInput Review,
-    ScannedDocumentFields? ReadFields, string? ReadError, GoogleFormTransferSummary? GoogleFormTransfer = null,
-    string? GoogleFormSetupError = null, Ek16ReadingReport? Reading = null);
+    Ek16DocumentReading? DocumentReading, GoogleFormTransferSummary? GoogleFormTransfer = null,
+    string? GoogleFormSetupError = null, Ek16ReadingReport? Reading = null)
+{
+    public ScannedDocumentFields? ReadFields => DocumentReading?.Fields;
+    public string? ReadError => DocumentReading?.Error;
+}
 
 public sealed class ReviewInput
 {

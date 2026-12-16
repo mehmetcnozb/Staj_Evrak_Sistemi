@@ -192,18 +192,17 @@ public sealed class ReportController(AuthService auth, InternshipService interns
             EmployerStampPresent = document?.ApprovalFields.EmployerStampPresent,
             EmployerSignaturePresent = document?.ApprovalFields.EmployerSignaturePresent
         };
-        ScannedDocumentFields? fields = null;
-        string? error = null;
+        Ek16DocumentReading? documentReading = null;
         Ek16ReadingReport? reading = null;
         if (user.Role == UserRole.Admin && document is not null
             && (includeReadingPreview || application.Status == ApplicationStatus.UnderReview))
         {
-            var documentReading = reader.ReadDetailed(document);
-            (fields, error) = (documentReading.Fields, documentReading.Error);
+            documentReading = reader.ReadDetailed(document);
             if (includeReadingPreview)
             {
-                var comparison = matcher.PreviewDocumentComparison(user, id, document.Id, fields, error);
-                reading = Ek16ReadingReport.Create(application, student as Student, fields, comparison, error, documentReading.Ocr);
+                var comparison = matcher.PreviewDocumentComparison(user, id, documentReading.DocumentId,
+                    documentReading.Fields, documentReading.Error);
+                reading = Ek16ReadingReport.Create(application, student as Student, documentReading, comparison);
             }
         }
         var showTransfer = user.Role == UserRole.Admin && application.Status == ApplicationStatus.Completed && document is not null
@@ -212,6 +211,6 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         var setupError = showTransfer && transfer?.Status != GoogleFormTransferStatus.Succeeded
             ? googleFormCompletion.GetMappingError(application.GoogleFormUrl) ?? googleFormClient.ConfigurationError : null;
         return new ApplicationReport(application, student?.FullName ?? "", document, workflow.GetHistory(id), review,
-            fields, error, transfer, setupError, reading);
+            documentReading, transfer, setupError, reading);
     }
 }

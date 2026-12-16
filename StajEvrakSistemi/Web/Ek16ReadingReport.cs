@@ -8,11 +8,12 @@ public sealed record Ek16ReadingReport(IReadOnlyList<Ek16ReadingField> Fields, I
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     internal static Ek16ReadingReport Create(InternshipApplication application, Student? student,
-        ScannedDocumentFields scanned, Ek16ComparisonResult comparison, string? readError, Ek16OcrResult? ocr)
+        Ek16DocumentReading documentReading, Ek16ComparisonResult comparison)
     {
+        var scanned = documentReading.Fields;
         var record = comparison.MatchedRecord;
         var issues = comparison.Discrepancies.ToLookup(issue => issue.Field, issue => issue.Message);
-        var readings = ocr?.Fields.ToLookup(reading => reading.Field);
+        var readings = documentReading.Ocr?.Fields.ToLookup(reading => reading.Field);
 
         Ek16ReadingField Field(Ek16Field field, string label, string? read, string? form = null, string? dataset = null)
         {
@@ -58,7 +59,7 @@ public sealed record Ek16ReadingReport(IReadOnlyList<Ek16ReadingField> Fields, I
             Field(Ek16Field.HealthAidStatus, "Sağlık yardımı statüsü", scanned.HealthAidStatus, dataset: record?.HealthAidStatus)
         ];
 
-        return new(fields, issues[Ek16Field.Record].Where(message => message != readError).Distinct().ToArray());
+        return new(fields, issues[Ek16Field.Record].Where(message => message != documentReading.Error).Distinct().ToArray());
     }
 
     private static string? Date(DateTime? date) =>
