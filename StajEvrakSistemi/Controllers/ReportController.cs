@@ -12,7 +12,7 @@ namespace StajEvrakSistemi.Controllers;
 [Authorize(Roles = RolePermissions.RoleAdmin + "," + RolePermissions.RoleStudent)]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class ReportController(AuthService auth, InternshipService internships, DocumentService documents,
-    StatusWorkflowEngine workflow, Ek16MatcherService matcher, Ek16DocumentReader reader,
+    StatusWorkflowEngine workflow, Ek16MatcherService matcher, Ek16AnalysisStore analyses,
     GoogleFormTransferStore googleFormTransfers, GoogleFormCompletion googleFormCompletion, GoogleFormClient googleFormClient,
     TimeProvider clock, ILogger<ReportController> logger) : Controller
 {
@@ -197,8 +197,8 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         if (user.Role == UserRole.Admin && document is not null
             && (includeReadingPreview || application.Status == ApplicationStatus.UnderReview))
         {
-            documentReading = reader.ReadDetailed(document);
-            if (includeReadingPreview)
+            documentReading = analyses.GetResult(document.Id);
+            if (includeReadingPreview && documentReading is not null)
             {
                 var comparison = matcher.PreviewDocumentComparison(user, id, documentReading.DocumentId,
                     documentReading.Fields, documentReading.Error);

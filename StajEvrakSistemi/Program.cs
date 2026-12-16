@@ -50,6 +50,7 @@ builder.Services.AddSingleton(_ => OcrSetup.CreateEngine(builder.Configuration, 
 builder.Services.AddSingleton(services => new Ek16OcrReader(services.GetRequiredService<OcrEngine>(),
     services.GetRequiredService<ILogger<Ek16OcrReader>>(), OcrSetup.MinConfidence(builder.Configuration)));
 builder.Services.AddSingleton<Ek16DocumentReader>();
+builder.Services.AddSingleton<Ek16AnalysisStore>();
 builder.Services.AddSingleton(services => new DocumentService(database,
     services.GetRequiredService<StatusWorkflowEngine>(), Path.Combine(dataDirectory, "uploads")));
 builder.Services.AddSingleton<StudentDashboardService>();
@@ -63,6 +64,7 @@ builder.Services.AddSingleton<GoogleFormClient>();
 builder.Services.AddHttpClient(GoogleFormClient.ClientName, client => client.MaxResponseContentBufferSize = 16 * 1024)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHostedService<Ek16AnalysisWorker>();
 builder.Services.AddHostedService<GoogleFormTransferWorker>();
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

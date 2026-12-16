@@ -85,6 +85,17 @@ public class DatabaseManager
         EnsureColumn(connection, transaction, "Documents", "ApprovalReviewedByUserId", "INTEGER REFERENCES Users(Id) ON DELETE SET NULL");
         EnsureColumn(connection, transaction, "Documents", "ApprovalReviewedAt", "TEXT");
         EnsureColumn(connection, transaction, "Documents", "VerifiedFieldsJson", "TEXT");
+        EnsureColumn(connection, transaction, "Documents", "AnalysisJson", "TEXT");
+        EnsureColumn(connection, transaction, "Documents", "AnalysisLeaseUntil", "INTEGER");
+        using (var index = connection.CreateCommand())
+        {
+            index.Transaction = transaction;
+            index.CommandText = """
+                CREATE INDEX IF NOT EXISTS IX_Documents_PendingAnalysis ON Documents (Id)
+                WHERE DocumentType = 'Ek16' AND AnalysisJson IS NULL;
+                """;
+            index.ExecuteNonQuery();
+        }
         bool addedStudentVerification = EnsureColumn(connection, transaction, "Documents", "StudentFieldsVerified",
             "INTEGER NOT NULL DEFAULT 0 CHECK (StudentFieldsVerified IN (0, 1))");
         EnsureColumn(connection, transaction, "Documents", "StudentFieldsVerifiedAt", "TEXT");
@@ -220,6 +231,8 @@ public class DatabaseManager
             ApprovalReviewedByUserId INTEGER,
             ApprovalReviewedAt TEXT,
             VerifiedFieldsJson TEXT,
+            AnalysisJson TEXT,
+            AnalysisLeaseUntil INTEGER,
             StudentFieldsVerified INTEGER NOT NULL DEFAULT 0 CHECK (StudentFieldsVerified IN (0, 1)),
             StudentFieldsVerifiedAt TEXT,
             InternshipFieldsVerified INTEGER NOT NULL DEFAULT 0 CHECK (InternshipFieldsVerified IN (0, 1)),
