@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../StajEvrakSistemi/StajEvrakSistemi.csproj" />
+    <None Include="../Ocr/Ornekler/ek16_word.docx;../Ocr/Ornekler/ek16_kasesiz.jpg;../Ocr/Ornekler/ek16_el_yazili.jpg"
+          Link="Ornekler/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
