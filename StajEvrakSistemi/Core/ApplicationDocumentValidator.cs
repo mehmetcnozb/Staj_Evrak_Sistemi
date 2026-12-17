@@ -39,16 +39,15 @@ public static class ApplicationDocumentValidator
             errors.Add(new(Ek16Field.CompanyName, application.CompanyName, scanned.CompanyName,
                 "Form ve belgedeki isyeri adi uyusmuyor."));
 
-        // Ayri bir sayi okunmussa denetlenir. Belgede ek bir zorunlu sayi alani tanimlamayiz.
-        if (scanned.EngineerCount.HasValue)
-        {
-            if (scanned.EngineerCount.Value < 1)
-                errors.Add(new(Ek16Field.EngineerCount, Number(application.EngineerCount), Number(scanned.EngineerCount.Value),
-                    "Belgedeki muhendis sayisi en az bir olmali."));
-            else if (scanned.EngineerCount.Value != application.EngineerCount)
-                errors.Add(new(Ek16Field.EngineerCount, Number(application.EngineerCount), Number(scanned.EngineerCount.Value),
-                    "Form ve belgedeki muhendis sayisi uyusmuyor."));
-        }
+        if (scanned.EngineerCount is not int count)
+            errors.Add(new(Ek16Field.EngineerCount, Number(application.EngineerCount), null,
+                "Mühendis sayısı Ek-16 belgesinde eksik."));
+        else if (count < 1)
+            errors.Add(new(Ek16Field.EngineerCount, Number(application.EngineerCount), Number(count),
+                "Belgedeki mühendis sayısı en az bir olmalı."));
+        else if (count != application.EngineerCount)
+            errors.Add(new(Ek16Field.EngineerCount, Number(application.EngineerCount), Number(count),
+                "Form ve belgedeki mühendis sayısı uyuşmuyor."));
         return errors;
     }
 

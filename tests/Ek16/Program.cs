@@ -57,18 +57,7 @@ var review = new DocumentApprovalFields(false, false, true, true, true);
 
 // Örnekte 31 Temmuz yazıyor. 15 Temmuz tatili çıkarıldığında 20. iş günü 3 Ağustos.
 string original = Sample("ek16_word.docx");
-string corrected = Path.Combine(temp.Path, "duzeltilmis.docx");
-File.Copy(original, corrected);
-using (var archive = ZipFile.Open(corrected, ZipArchiveMode.Update))
-{
-    var entry = archive.GetEntry("word/document.xml")!;
-    string xml;
-    using (var input = new StreamReader(entry.Open()))
-        xml = input.ReadToEnd();
-    entry.Delete();
-    using var output = new StreamWriter(archive.CreateEntry("word/document.xml").Open());
-    output.Write(xml.Replace("31.07.2026", "03.08.2026"));
-}
+string corrected = WordCopy(original, "duzeltilmis.docx", "31.07.2026", "03.08.2026");
 var (fields, error) = reader.Read(new Ek16Document(appId, corrected));
 Check(error is null && fields.EndDate == new DateTime(2026, 8, 3), "Düzeltilmiş Word belgesi okunamadı.");
 
@@ -87,6 +76,19 @@ var phoneIssue = new Ek16FieldReading(nameof(ScannedDocumentFields.Phone), "Tele
 var unreadable = UploadScan("ek16_el_yazili.jpg", fields with { Phone = null }, [phoneIssue], []);
 VerifyRejection(unreadable, "Telefon alanı okunamadı.");
 Check(Latest().RejectionReason?.Contains("Telefon alanı boş") == false, "Okunamayan telefon boş gösterilmemeli.");
+
+// Formda 7 mühendis ve olumlu yönetici incelemesi olsa da sayı belgenin kendisinde bulunmalı.
+string missingCount = WordCopy(corrected, "muhendis-eksik.docx", "Mühendis Sayısı: 7", "Mühendis Sayısı: ");
+var incomplete = await UploadWord(missingCount);
+Check(incomplete.Fields.EngineerCount is null, "Örnekte mühendis sayısı boş olmalı.");
+VerifyRejection(incomplete, "Mühendis sayısı Ek-16 belgesinde eksik.");
+
+var blank = new Ek16FieldReading(nameof(ScannedDocumentFields.EngineerCount), "Mühendis sayısı", null, 0,
+    OcrFieldStatus.Empty, 0, null);
+var blankScan = UploadScan("ek16_el_yazili.jpg", fields with { EngineerCount = null }, [blank], []);
+VerifyRejection(blankScan, "Mühendis sayısı alanı boş.");
+Check(Latest().RejectionReason?.Split('\n').Count(line => line.StartsWith("Mühendis sayısı")) == 1,
+    "Boş alan hatası raporda tekrarlanmamalı.");
 
 var fixedDocument = await UploadWord(corrected);
 Check(fixedDocument.Fields.Phone == phone && fixedDocument.Fields.EndDate == new DateTime(2026, 8, 3),
@@ -107,11 +109,28 @@ Check(internships.GetApplication(admin, appId).Status == ApplicationStatus.Compl
 var transfer = transfers.GetSummary(appId, fixedDocument.DocumentId);
 Check(transfer is { Status: GoogleFormTransferStatus.Pending, AttemptCount: 0 }
     && transfers.Get(transfer.Id)!.Payload.Answers.SequenceEqual([new GoogleFormAnswer("101", "2026-08-03"), new("102", "20")])
-    && new[] { unstamped, wrongDate, unreadable }.All(old => transfers.GetSummary(appId, old.DocumentId) is null),
+    && new[] { unstamped, wrongDate, unreadable, incomplete, blankScan }
+        .All(old => transfers.GetSummary(appId, old.DocumentId) is null),
     "Tamamlandı geçişinde doğrulanan tarih ve net staj günü Google Form kuyruğuna alınmalı.");
 Console.WriteLine("Düzeltilen Ek-16 yeniden okundu, onaylandı ve Google Form aktarımı kuyruğa alındı.");
 
 Ek16Document Latest() => documents.GetLatestEk16Documents(admin)[appId];
+
+string WordCopy(string source, string name, string before, string after)
+{
+    string path = Path.Combine(temp.Path, name);
+    File.Copy(source, path);
+    using var archive = ZipFile.Open(path, ZipArchiveMode.Update);
+    var entry = archive.GetEntry("word/document.xml")!;
+    string xml;
+    using (var input = new StreamReader(entry.Open()))
+        xml = input.ReadToEnd();
+    Check(xml.Contains(before), $"Word örneğinde beklenen alan bulunamadı: {before}");
+    entry.Delete();
+    using var output = new StreamWriter(archive.CreateEntry("word/document.xml").Open());
+    output.Write(xml.Replace(before, after));
+    return path;
+}
 
 Ek16Document Upload(string path)
 {

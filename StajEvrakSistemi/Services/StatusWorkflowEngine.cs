@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Data;
@@ -371,7 +372,7 @@ public class StatusWorkflowEngine
                    EmployerStampPresent, EmployerSignaturePresent, ApprovalReviewedByUserId, ApprovalReviewedAt, UploadedAt,
                    StudentFieldsVerified, StudentFieldsVerifiedAt, InternshipFieldsVerified, InternshipFieldsVerifiedAt,
                    ContactFieldsVerified, ContactFieldsVerifiedAt, ApplicationFieldsVerified, ApplicationFieldsVerifiedAt,
-                   RejectionReason, AnalysisJson
+                   RejectionReason, AnalysisJson, VerifiedFieldsJson
             FROM Documents WHERE InternshipId = $id AND DocumentType = 'Ek16' ORDER BY Id DESC LIMIT 1;
             """;
         command.Parameters.AddWithValue("$id", applicationId);
@@ -384,11 +385,14 @@ public class StatusWorkflowEngine
             throw new InvalidOperationException("Ek-16 raporundaki hatalar giderilmeden başvuru onaylanamaz.");
         if (!application.Ek16Verified)
             throw new InvalidOperationException("Başvuru Ek-16 veri setiyle yeniden doğrulanmalı.");
-        if (!reader.IsDBNull(19))
-        {
-            var reading = Ek16AnalysisStore.ParseResult(documentId, reader.GetString(19));
+        var reading = reader.IsDBNull(19) ? null : Ek16AnalysisStore.ParseResult(documentId, reader.GetString(19));
+        if (reading is not null)
             errors.AddRange(Ek16ReadingValidator.GetIssues(reading).Select(issue => issue.Message));
-        }
+        // Eski bir incelemenin doğrulama bayrakları, belgedeki eksik mühendis sayısını gizlememeli.
+        var scanned = reading?.Fields ?? (reader.IsDBNull(20) ? null
+            : JsonSerializer.Deserialize<ScannedDocumentFields>(reader.GetString(20)));
+        if (scanned is not null)
+            errors.AddRange(ApplicationDocumentValidator.Compare(details, scanned).Select(issue => issue.Message));
         if (reader.GetInt32(10) != 1 || reader.IsDBNull(11))
             errors.Add("Son belgenin ogrenci bilgileri basvuru ve veri setiyle karsilastirilmali.");
         if (reader.GetInt32(12) != 1 || reader.IsDBNull(13))

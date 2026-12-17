@@ -66,7 +66,7 @@ string docx = Path.Combine(scratch.Path, "ek16.docx");
 WriteDocument(docx, [
     "Öğrenci No: DEMO001", "Kimlik No: 12345678950", "Ad Soyad: Deniz Örnek", $"Bölüm: {department}",
     "Öğretim Yılı: 2026-2027", "Yarıyıl: Bahar", "Başlangıç Tarihi: 05.02.2027", "Bitiş Tarihi: 25.02.2027",
-    $"İşyeri Adı: {company}", $"İkametgâh Adresi: {address}", $"Telefon: {phone}", $"E-posta: {email}"
+    $"İşyeri Adı: {company}", "Mühendis Sayısı: 5", $"İkametgâh Adresi: {address}", $"Telefon: {phone}", $"E-posta: {email}"
 ]);
 
 Check(!GoogleFormUrlValidator.IsValid("https://example.com/form"), "invalid URL is rejected");

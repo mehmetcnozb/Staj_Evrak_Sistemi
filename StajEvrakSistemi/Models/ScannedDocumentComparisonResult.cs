@@ -3,7 +3,7 @@ namespace StajEvrakSistemi.Models;
 /// <summary>
 /// Ek-16 belgesinden okunan alanlar. Alan okuma bu modelin disinda yapilir.
 /// Zorunlu ogrenci, tarih, iletisim, yariyil ve isyeri alanlari okunamazsa eslesme verilmez.
-/// Ayri gun sayisi, haftalik gun listesi ve muhendis sayisi okunmussa karsilastirmaya eklenir.
+/// Mühendis sayısı belgede zorunludur. Ayrı gün sayısı ve haftalık gün listesi okunmuşsa karşılaştırılır.
 /// </summary>
 public sealed record ScannedDocumentFields(
     string? StudentNumber,
