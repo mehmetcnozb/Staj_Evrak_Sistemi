@@ -14,6 +14,10 @@ Mevcut ozellikler:
 *basvuru yonetimi          - basvuru olusturma, goruntuleme, guncelleme, silme, islemleri bulunur. admin basvurulari duruma gore listeleyebilir.
 *ek-16 yukleme             - Word, PDF, JPEG ve PNG dosyalari kontrol edilip kaydedilebiliyor.
 *ek-16 okuma (OCR)         - metinli PDF ve Word dogrudan okunuyor. JPEG, PNG ve taranmis PDF Tesseract OCR ile okunuyor. egim duzeltiliyor, alanlar sablondaki basili etiketlerden bulunuyor. okunamayan alanlar ve imza/kase bolgeleri isaretleniyor.
+*arka plan analizi         - yuklenen her Ek-16 arka planda okunuyor. sonuc belge numarasiyla SQLite'a kaydediliyor. bos alan, okunamayan alan, eksik imza/kase ve uyusmazliklar rapora dusuyor ve onayi engelliyor. duzeltilen belge yeniden inceleniyor.
+*yonetici raporu ve filtre - yonetici belgeden okunan degeri, beklenen degeri ve hata nedenini goruyor. panelde ad, durum ve OCR sonucu filtreleri var. ogrenci kendi raporunda duzeltilecek alanlari goruyor.
+*google form aktarimi      - basvuru Tamamlandi olunca dogrulanmis alanlar Apps Script ile Google Form'a gonderiliyor. basarisiz gonderim yeniden deneniyor, ayni kaydin iki kez gitmesi engelleniyor.
+*ek-17 olusturma           - yonetici Tamamlandi sekmesinde basvurulari secip resmi MF-OGR-EK-17 Excel sablonunu dolduruyor ve indiriyor.
 *bilgi karsilastirma       - son belgenin ogrenci bilgileri, staj tarihleri, iletisim alanlari, yariyili ve isyeri adi form ile karsilastiriliyor. veri setindeki ogrenci bilgileri ve mevcut iletisim degerleri de kontrol ediliyor. sonuc belgeye kaydediliyor. tek basina veri seti eslesmesi onay vermiyor.
 *muhendis ve onay kontrolu - en az 1 muhendis olmasi kontrol ediliyor. sayi 5'in altindaysa mezuniyet bolumu icin uyari bilgisi hazirlaniyor. belgede ayri muhendis sayisi okunmussa form ile de karsilastiriliyor. adminin son belge icin kaydettigi onay, imza ve kase incelemesi denetleniyor.
 *durum takibi              - degisiklik gecmisi tutuyor. tamamlanan basvurularda ogrencinin form guncellemesi ve silmesi engelleniyor. admin son Ek-16 dosyasini degistirebilir veya silebilir.
@@ -28,6 +32,7 @@ Microsoft.Data.Sqlite  - C# uygulamasinin SQLite veritabani ile  iletisim kurmas
 PdfPig, DotnetPoi      - metinli PDF ve DOC dosyalarindan yazi cikaran paketler.
 Tesseract 5.2.0        - goruntudeki yaziyi okuyan OCR motoru. Turkce ve Ingilizce dil verisi tessdata klasorunde.
 Docnet.Core 2.6.0      - taranmis PDF sayfalarini OCR icin goruntuye ceviren paket.
+Google Apps Script     - Google Form'a yanit kaydeden sunucu tarafi betik (integrations/google-forms/Code.gs).
 ---------------------------------------------------------------------------------------------
 Kurulum ve calistirma
 
@@ -123,6 +128,7 @@ Staj_Evrak_Sistemi/
             InternshipDateValidator.cs (ogretim yili, yariyil ve staj tarih araligini kontrol eder. belgenin teslim tarihi icin 30 gun kuralini ve son teslim tarihini hesaplar. UTC zamanini Turkiye tarihine cevirir.)
             InternshipDayCalculator.cs (secilen haftalik gunler ve tatil listesiyle net staj gununu hesaplar. Ek-16 da belirtilen gun sayisiyla eslesmeyi kontrol eder.)
             InternshipDocumentValidator.cs (belgedeki staj tarihlerini form ile karsilastirir. iki tarih araligindan net gunu yeniden hesaplar. belgede ayri gun sayisi veya haftalik gun listesi varsa onlari da kontrol eder.)
+            Ek16ReadingValidator.cs (OCR alan durumlarini rapor maddesine cevirir: bos, okunamayan ve dusuk guvenli alanlar ile eksik muhendis sayisi.)
 
         
         Data/
@@ -142,6 +148,9 @@ Staj_Evrak_Sistemi/
             Ek16ComparisonResult.cs (veri seti karsilastirmasinin sonucunu tasir. belge dogrulamasinda ilgili belge numarasini da icerir. kimlik, uyruk, tarih, gun, iletisim, yariyil, isyeri ve muhendis sayisi uyusmazliklarini listeler. belge karsilastirmasinda hesaplanan net gunleri de tasir.)
             ScannedDocumentComparisonResult.cs (belgeden okunan alanlarin form ile karsilastirma sonucunu tasir. IsMatched belgenin tum kurallari gectigini soylemez. ScannedDocumentFields modeli de bu dosyadadir.)
             Ek16OcrResult.cs (OCR sonucunu tasir: belge numarasi, motor, egim acisi, alan okumalari (alan adi, etiket, deger, guven, durum, bolge), imza/kase bolgeleri ve ScannedDocumentFields. SuggestApprovalFields ile onay alanlari icin oneri uretir.)
+            Ek16DocumentReading.cs (tek bir Ek-16 yuklemesinin okuma sonucu: belge numarasi, okunan alanlar, hata ve varsa OCR bulgulari. arka plan analizinde saklanir.)
+            GoogleFormTransfer.cs, GoogleFormSubmissionPayload.cs (Google Form aktarim kaydi, durumu ve gonderilen yanit.)
+            Ek17Entry.cs (Ek-17 formundaki tek bir ogrenci satiri.)
             InternshipComparisonResult.cs (staj tarih ve gun karsilastirmasinin hatalarini, formdan ve belgeden hesaplanan net gunleri tasir.)
             StatusTransitionLog.cs (Basvurunun durum degisikligini temsil eder. onceki/yeni durum, islemi yapan kullanici, tarih ve gerekceyi icerir.)
             FailedLoginLog.cs (Basarisiz giris denemesini temsil eder. Kullanici bilgisi, kullanilan giris bilgisi, basarisizlik nedeni ve zamani icerir.)
@@ -166,6 +175,9 @@ Staj_Evrak_Sistemi/
                 Ek16OcrReader.cs (basili etiketleri bulur, etiketin yanindaki hucreyi okur, her alani okundu/dusuk guven/okunamadi/bos olarak isaretler, imza ve kase bolgelerini cikarir.)
                 Ek16FieldFormat.cs (OCR degerine alan turune gore kucuk duzeltmeler yapar ve bicim kontrolu uygular. ornegin +90 ile baslamayan telefon dusuk guven sayilir.)
                 OcrSetup.cs (appsettings'e gore motoru secer. --ocr-oku komut satiri denemesini icerir.)
+            Ek16AnalysisStore.cs, Ek16AnalysisWorker.cs (yuklenen belgeyi kuyruga alir, arka planda okur ve sonucu belge numarasiyla SQLite'a kaydeder.)
+            Ek17ExportService.cs, Ek17Workbook.cs (secilen tamamlanan basvurulari yeniden dogrular ve Resources/Ek17.xlsx resmi sablonunu doldurur.)
+            GoogleForms/ (GoogleFormMapper alanlari form sorularina esler, GoogleFormCompletion tamamlanan basvuruyu kuyruga alir, GoogleFormTransferStore aktarim kayitlarini tutar, GoogleFormTransferWorker ve GoogleFormClient Apps Script'e gonderir ve yeniden dener.)
             Ek16MatcherService.cs	(kayitli kullanicinin yetkisini ve basvuru sahipligini kontrol eder. referansi basvuru sahibine gore bulur. son belgenin ogrenci alanlarini form ve veri setiyle karsilastirir. staj tarihlerini, gun bilgilerini, iletisim alanlarini, yariyili ve isyeri adini da kontrol eder. okunmussa muhendis sayisini da karsilastirir. tumu uyusursa belgeye bagli dogrulama kaydeder ve hesaplanan net gunu gunceller.)
             InternshipService.cs	(Basvuru olusturma, guncelleme, silme ve listeleme islemlerini yapar. format, ogretim yili ve tarih araligini kontrol eder. net staj gununu hesaplar ve kaydeder. guncellemede eski karsilastirma sonucu, belgeye ait tum karsilastirma dogrulamalari ile belge onayi sifirlanir.)
             LoginResult.cs	(Giris isleminin sonucunu tasir: basarili giris, yanlis bilgiler veya kilitli hesap.)
@@ -184,16 +196,26 @@ Gelistirme durumu
 
 Temel veritabani, kullanici islemleri, yetkilendirme, basvuru yonetimi, veri seti aktarimi ve belge yukleme servisleri gelistirildi. Ogretim yili, yariyil ve staj tarih araligi kayit ve guncellemede denetleniyor. belge teslimi icin en az 30 takvim gunu araniyor. onay ve tamamlanmada son belgenin teslim tarihi kontrol ediliyor.
 Net staj gunu secilen haftalik gunler ve resmi tatillerle hesaplaniyor. kimlik ve format kontrolleri de eklendi. muhendis sayisi 5'in altindaysa bolum bilgisi icin uyari hazirlaniyor. belge onay alanlari admin incelemesiyle kaydediliyor. Son belgedeki bes ogrenci alani basvuru sahibi ve veri setiyle birlikte kontrol ediliyor. belgedeki staj tarihleri, gun bilgileri, iletisim alanlari, yariyil ve isyeri adi da karsilastirmaya baglandi. karsilastirma belgenin numarasina ve zamana bagli kaydediliyor. Vize akışı öğrenci ve yönetici web panellerinden yürütülebilir.
+Final kapsami tamamlandi: Ek-16 OCR ve el yazisi okuma, arka planda bos alan ve imza/kase tespiti, yonetici raporlari ve OCR filtresi, Google Form'a otomatik kayit ve Ek-17 olusturma.
+
+Kontroller (depo kokunden):
+
+```sh
+dotnet build StajEvrakSistemi.sln
+dotnet run --project tests/Ocr
+dotnet run --project tests/Ek16
+dotnet run --project tests/GoogleForms/GoogleForms.Checks.csproj
+dotnet run --project tests/Ek17
+node --test tests/GoogleForms/AppsScript.test.cjs
+```
 ---------------------------------------------------------------------------------------------
 Yapilacak isler
 
-Resmi tatil takviminin diger yillar icin genisletilmesi.
+Resmi tatil takviminin 2026 ve 2027 disindaki yillar icin genisletilmesi.
 
-OCR analizinin yuklemeden sonra arka planda calistirilmasi, sonucun belge numarasiyla kaydedilmesi ve onay alanlarina baglanmasi (Ek16OcrResult hazir).
+Google Form aktariminin ekip test formunda canli denenmesi. Apps Script adresi ve gizli anahtar depoda tutulmuyor; kurulum icin docs/google-form-aktarimi.md.
 
-Google Form aktarımını ekip test formunda doğrulama ve Ek-17 oluşturma.
-
-Diyagramlarin ve otomatik testlerin hazirlanmasi.
+OCR'in resmi Ek-16 sablonu ve gercek el yazili bir belgeyle denenmesi. kontroller el yazisi fontuyla uretilmis orneklerle yapildi.
 
 Bilinen sorunlar
 
@@ -283,7 +305,7 @@ Muhendis sayisi 1 ile 4 arasindaysa mezun oldugu bolumu soran uyari bilgisi hazi
 Ogrenci ve staj danismani onay alanlari bos olmali. isveren bolumu eksiksiz, kase ve imza dolu olmali.
 Bu alanlarin inceleme sonucu DocumentApprovalFields ile tutuluyor. null henuz incelenmedi, false yok, true var demek. isveren bolumunde true eksiksiz dolduruldu demek.
 Admin son yuklenen belge icin DocumentService.RecordApprovalFields metoduyla inceleme sonucunu kaydedebiliyor. inceleyen admin ve inceleme zamani da saklaniyor. eksik veya hatali sonuc kaydedilir ama onaya izin vermez.
-Yönetici imza ve kaşe durumunu inceleme ekranında işaretler. Sistem sonucu kurallara göre kontrol eder. Görüntü belgelerde OCR, imza/kaşe bölgelerindeki mürekkebi ölçerek öneri üretir (Ek16OcrResult.SuggestApprovalFields); son kararı yönetici verir.
+Yönetici imza ve kaşe durumunu inceleme ekranında işaretler. Sistem sonucu kurallara göre kontrol eder. Görüntü belgelerde OCR, imza/kaşe bölgelerindeki mürekkebi ölçer (Ek16OcrResult.SuggestApprovalFields). Kesin bulgular (ör. kaşe yok, öğrenci onay alanı dolu) Ek16ReadingValidator ile rapora düşer ve onayı engeller; yönetici bunları elle geçersiz kılamaz. Belirsiz bölgeler yöneticinin incelemesine kalır.
 Onaylandi ve Tamamlandi durumlarina geciste muhendis bilgileri, veri seti dogrulamasi ve son belgenin incelemesi yeniden kontrol ediliyor. dosya bulunamiyorsa veya dosya kurallara uymuyorsa gecis engelleniyor.
 Yeni belge yuklenince veya belge silinince onceki veri seti dogrulamasi sifirlaniyor. yeni belge eski belgenin inceleme sonucunu kullanamiyor.
 Basvuru guncellenince veri seti dogrulamasi ve belge onayi sifirlaniyor. tamamlanmadan once yeniden dogrulama gerekiyor.
@@ -365,4 +387,4 @@ Sinirlamalar:
 Tesseract basili yazida guclu, el yazisinda zayiftir. bazi rakamlar yuksek guvenle yanlis okunabilir (ornek 31 yerine 21).
 bu tur hatalar form/veri seti karsilastirmasinda uyusmazlik olarak raporlanir ve onayi engeller; yine de gercek el yazisi icin Azure secenegi onerilir.
 Alan bolgeleri sabit koordinatla degil basili etiketlerle bulunur; resmi sablondaki etiket adlari Ek16TextParser'daki listede olmalidir.
-Imza/kase karari murekkep olcumune dayanir; imzanin kime ait oldugu dogrulanmaz. son karari yonetici verir.
+Imza/kase karari murekkep olcumune dayanir; imzanin kime ait oldugu dogrulanmaz. kesin bulgular onayi engeller, bolge bulunamazsa karar yoneticiye kalir.
