@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Models;
 
 namespace StajEvrakSistemi.Services;
@@ -14,9 +15,6 @@ internal static class Ek16TextParser
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private static readonly Dictionary<string, string> Display = new(StringComparer.Ordinal);
-
-    /// <summary>Normalleştirilmiş etiket -> alan kodu.</summary>
-    internal static readonly IReadOnlyDictionary<string, string> Labels = CreateLabels();
 
     /// <summary>Normalleştirilmiş etiket -> şablondaki yazılışı (ör. "stajbitistarihi" -> "Staj Bitiş Tarihi").</summary>
     internal static IReadOnlyDictionary<string, string> DisplayLabels => Display;
@@ -45,11 +43,63 @@ internal static class Ek16TextParser
         ["engineers"] = nameof(ScannedDocumentFields.EngineerCount),
         ["birth"] = nameof(ScannedDocumentFields.BirthDate),
         ["previousDays"] = nameof(ScannedDocumentFields.PreviousInternshipDays),
-        ["healthAid"] = nameof(ScannedDocumentFields.HealthAidStatus)
+        ["healthAid"] = nameof(ScannedDocumentFields.HealthAidStatus),
+        ["contact"] = "EmailAndPhone",
+        ["abroad"] = nameof(ScannedDocumentFields.Abroad),
+        ["weekend"] = "WeekendWork"
     };
 
-    /// <summary>Belgede boş bırakılabilen alanlar (şartname 6.1: faks boş olabilir).</summary>
-    internal static readonly IReadOnlySet<string> OptionalFields = new HashSet<string> { "fax", "first", "last", "dates" };
+    /// <summary>
+    /// Belgede boş bırakılabilen veya her şablonda bulunmayan alanlar (şartname 6.1: faks boş olabilir).
+    /// Resmi Ek-16'da e-posta ve telefon tek kutudadır ("contact"); eski şablonlarda ayrı kutulardadır.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> OptionalFields =
+        new HashSet<string> { "fax", "first", "last", "dates", "contact", "abroad", "weekend" };
+
+    /// <summary>Okunan ama doğrulamada kullanılmayan etiketler. Değer bölgelerinin sınırını belirlemek için tanınırlar.</summary>
+    internal const string Ignored = "-";
+
+    /// <summary>Resmi Ek-16'nın bölümleri. Aynı etiket ("Adı", "Telefon No") birden çok bölümde geçer.</summary>
+    internal enum Section { Student, Company, Employer, Approval }
+
+    /// <summary>Satır bir bölüm başlığıysa bölümü döndürür ("ÖĞRENCİNİN", "STAJ YAPILAN YERİN" ...).</summary>
+    internal static Section? SectionOf(string line)
+    {
+        string key = Key(line);
+        if (key == "ogrencinin")
+            return Section.Student;
+        if (key.StartsWith("stajyapilanyerin", StringComparison.Ordinal))
+            return Section.Company;
+        if (key.StartsWith("isverenveyayetkilinin", StringComparison.Ordinal))
+            return Section.Employer;
+        if (key.StartsWith("ogrencininonayi", StringComparison.Ordinal))
+            return Section.Approval;
+        return null;
+    }
+
+    /// <summary>
+    /// Etiketin bulunduğu bölüme göre gerçek alanını verir; null ise değer kullanılmaz.
+    /// Ör. firma bölümündeki "Adı" işyeri adıdır, yetkili bölümündeki "Adı Soyadı" öğrencinin adı değildir.
+    /// </summary>
+    internal static string? Resolve(Section section, string field) => field == Ignored ? null : section switch
+    {
+        Section.Student => field,
+        Section.Company => field switch
+        {
+            "first" or "name" or "company" => "company",
+            "phone" or "email" or "contact" or "address" or "last" => null,
+            _ => field
+        },
+        _ => null
+    };
+
+    /// <summary>Alan adı (ör. CompanyName) -> şablondaki ilk yazılışı; OCR sonucu bu etiketle ayrıştırıcıya verilir.</summary>
+    internal static string CanonicalLabel(string fieldName) => Canonical[fieldName];
+
+    private static readonly Dictionary<string, string> Canonical = new(StringComparer.Ordinal);
+
+    /// <summary>Normalleştirilmiş etiket -> alan kodu. FieldNames ve Canonical'dan sonra kurulmalı.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> Labels = CreateLabels();
 
     internal static readonly ScannedDocumentFields Empty = new(null, null, null, null, null);
 
@@ -63,11 +113,14 @@ internal static class Ek16TextParser
                 labels.Add(Key(alias), field);
                 Display[Key(alias)] = alias;
             }
+            if (FieldNames.TryGetValue(field, out string? name))
+                Canonical.TryAdd(name, aliases[0]);
         }
 
         Add("student", "Öğrenci Numarası", "Öğrenci No", "Öğrenci Nu.", "Okul No", "Numarası", "Student Number");
         Add("id", "T.C. Kimlik Numarası", "TC Kimlik No", "Kimlik No", "Kimlik Numarası", "Yabancı Kimlik No",
-            "T.C. Kimlik No / Yabancı Kimlik No", "T.C. Kimlik No / Yabancı Kimlik Numarası", "Identity Number");
+            "T.C. Kimlik No / Yabancı Kimlik No", "T.C. Kimlik No / Yabancı Kimlik Numarası", "T.C. Kimlik No / Uyruğu",
+            "Identity Number");
         Add("name", "Adı Soyadı", "Ad Soyad", "Öğrencinin Adı Soyadı", "Öğrenci Adı Soyadı", "Full Name");
         Add("first", "Adı", "Öğrencinin Adı");
         Add("last", "Soyadı", "Öğrencinin Soyadı");
@@ -77,7 +130,7 @@ internal static class Ek16TextParser
         Add("start", "Staj Başlangıç Tarihi", "Staj Başlama Tarihi", "Başlangıç Tarihi", "Başlama Tarihi", "Start Date");
         Add("end", "Staj Bitiş Tarihi", "Bitiş Tarihi", "End Date");
         Add("dates", "Stajın Başlangıç ve Bitiş Tarihleri", "Staj Tarihleri");
-        Add("duration", "Staj Günü Sayısı", "Staj Süresi", "Staj Süresi (İş Günü)", "İş Günü Sayısı", "Toplam İş Günü", "Declared Work Days");
+        Add("duration", "Staj Günü Sayısı", "Staj Gün Sayısı", "Staj Süresi", "Staj Süresi (İş Günü)", "İş Günü Sayısı", "Toplam İş Günü", "Declared Work Days");
         Add("work", "Haftalık Çalışma Günleri", "Çalışma Günleri", "Staj Günleri", "Work Days");
         Add("address", "İkametgâh Adresi", "Öğrencinin Adresi", "İkamet Adresi", "Öğrenci Adresi", "Address");
         Add("phone", "Telefon", "Telefon No", "Telefon Numarası", "Cep Telefonu", "Öğrenci Telefonu", "Phone");
@@ -87,8 +140,16 @@ internal static class Ek16TextParser
         Add("engineers", "Mühendis Sayısı", "İşyerindeki Mühendis Sayısı", "Engineer Count");
 
         Add("birth", "Doğum Tarihi", "Birth Date");
-        Add("previousDays", "Önceki Staj Gün Sayısı", "Daha Önce Yapılan Staj Gün Sayısı", "Previous Internship Days");
-        Add("healthAid", "Sağlık Yardımı Statüsü", "Sağlık Yardımı Durumu", "Health Aid Status");
+        Add("previousDays", "Önceki Staj Gün Sayısı", "Daha Önce Yapılan Staj Gün Sayısı", "Daha Önce Yaptığı Staj Gün Sayısı",
+            "Previous Internship Days");
+        Add("healthAid", "Sağlık Yardımı Statüsü", "Sağlık Yardım Statüsü", "Sağlık Yardımı Durumu", "Health Aid Status");
+
+        // Resmi Ek-16 (MF web sayfasındaki şablon) etiketleri.
+        Add("contact", "E-Posta Adresi / Telefon No");
+        Add("abroad", "Yurtdışı Stajı mı? (E/H)", "Yurtdışı Stajı mı");
+        Add("weekend", "Hafta Sonu Çalışılıyor mu? (E / H)", "Hafta Sonu Çalışılıyor mu");
+        Add(Ignored, "Hizmet Alanı", "Web Adresi", "Çalışan Sayısı", "Görev / Unvanı", "Adres Bilgisi",
+            "Ücret Alıyor mu? (E / H)", "Ücret Alıyor mu");
         return labels;
     }
 
@@ -100,19 +161,36 @@ internal static class Ek16TextParser
     {
         var values = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         string? pending = null;
+        bool labelSeen = false; // etiketsiz bekleyen satır: değer gelmeden yeni etiket gelirse alan boştur
+        var section = Section.Student;
         foreach (var part in text.Split(['\r', '\n', '\t', '\a'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
+            if (SectionOf(part) is { } next)
+            {
+                section = next;
+                pending = null;
+                labelSeen = false;
+                continue;
+            }
+
             int separator = part.IndexOf(':');
             string candidate = (separator < 0 ? part : part[..separator]).Trim();
-            if (Labels.TryGetValue(Key(candidate), out string? label))
+            if (Labels.TryGetValue(Key(candidate), out string? code))
             {
+                string? label = Resolve(section, code);
                 pending = label;
+                labelSeen = true;
                 if (separator < 0)
                     continue;
                 string remainder = part[(separator + 1)..].Trim();
                 if (remainder.Length == 0)
                     continue;
-                Store(label, remainder);
+                if (label is not null)
+                    Store(label, remainder);
+            }
+            else if (labelSeen && part.StartsWith('(') && part.EndsWith(')'))
+            {
+                continue; // etiketin altındaki açıklama: "(E İse Öğrenci Kendi İmkanlarıyla SGK Yaptırır)"
             }
             else if (pending is not null)
             {
@@ -120,6 +198,7 @@ internal static class Ek16TextParser
             }
 
             pending = null;
+            labelSeen = false;
         }
 
         void Store(string field, string value)
@@ -160,14 +239,56 @@ internal static class Ek16TextParser
 
         var amount = Regex.Match(Value("duration") ?? "", @"^([0-9]+(?:[,.][0-9]+)?)(?:\s+(?:iş\s+)?gün(?:ü)?)?$",
             RegexOptions.IgnoreCase).Groups[1].Value;
+
+        // Resmi Ek-16: "E-POSTA ADRESİ /TELEFON NO" tek kutu.
+        string? email = Value("email"), phone = Value("phone");
+        if (Value("contact") is { } contact)
+        {
+            var mail = Regex.Match(contact, @"[^\s/,;]+@[^\s/,;]+");
+            email ??= mail.Success ? mail.Value : null;
+            string rest = Regex.Replace(mail.Success ? contact.Remove(mail.Index, mail.Length) : contact, @"^[\s/,;-]+|[\s/,;-]+$", "");
+            phone ??= rest.Any(char.IsDigit) ? rest : null;
+        }
+
+        // Elle yazılan "0532 111 22 33" / "(532) 1112233" başvurudaki "+90 532 111 22 33" biçimine çevrilir.
+        // Çevrilemeyen değer olduğu gibi kalır; karşılaştırma onu hatalı olarak raporlar.
+        phone = FormatValidator.NormalizeTurkishPhone(phone) ?? phone;
+
+        // "Hafta Sonu Çalışılıyor mu? H" hafta içi beş gün demektir; "E" hangi günler olduğunu söylemez.
+        var workDays = ReadDays(Value("work"));
+        if (workDays is null && YesNo(Value("weekend")) == false)
+            workDays = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
+
         return new ScannedDocumentFields(Value("student"), Value("id"), name, Value("department"),
             year.Success ? string.Join('-', Regex.Matches(year.Value, @"[0-9]{4}").Select(match => match.Value)) : null,
             start, end,
             decimal.TryParse(amount.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var days) ? days : null,
-            ReadDays(Value("work")), Value("address"), Value("phone"), Value("email"), Value("fax"),
+            workDays, Value("address"), phone, email, Value("fax"),
             string.IsNullOrWhiteSpace(term) ? null : term, Value("company"),
             ReadInteger(Value("engineers")), ParseDate(Value("birth")),
-            ReadInteger(Value("previousDays")), Value("healthAid"));
+            ReadInteger(Value("previousDays")), CheckedHealthAid(text) ?? Value("healthAid"),
+            YesNo(Value("abroad")));
+    }
+
+    /// <summary>"E/H", "Evet/Hayır" yanıtı.</summary>
+    private static bool? YesNo(string? value) => Key(value ?? "") switch
+    {
+        "e" or "evet" or "yes" or "y" => true,
+        "h" or "hayir" or "no" or "n" => false,
+        _ => null
+    };
+
+    /// <summary>
+    /// Resmi Ek-16'daki "1-☐2-☐ 3-☒..." sağlık statüsü kutucukları. Tam olarak bir kutu işaretliyse onun numarası.
+    /// </summary>
+    private static string? CheckedHealthAid(string text)
+    {
+        var boxes = Regex.Matches(text, @"(?<![0-9])([1-6])\s*-\s*([☐□☒☑■✓✔✗✘]|[xX](?![\p{L}]))");
+        if (boxes.Count < 2)
+            return null;
+        var marked = boxes.Where(box => box.Groups[2].Value is not ("☐" or "□"))
+            .Select(box => box.Groups[1].Value).Distinct().ToArray();
+        return marked.Length == 1 ? marked[0] : null;
     }
 
     private static int? ReadInteger(string? text) =>

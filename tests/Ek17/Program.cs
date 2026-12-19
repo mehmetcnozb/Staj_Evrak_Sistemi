@@ -30,6 +30,17 @@ using (var archive = Open(single))
         "formül karakteriyle başlayan işyeri adı metin kalır");
     Check(Value(sheet, "K6") == "" && Value(sheet, "L6") == "" && Value(sheet, "B7") == "",
         "kayıt dışı alan ve kullanılmayan satırlar boş kalır");
+}
+
+using (var archive = Open(Ek17Workbook.Create([example with { Abroad = false }, example with { Abroad = true }])))
+{
+    var sheet = Read(archive, "xl/worksheets/sheet1.xml");
+    Check(Value(sheet, "L6") == "H" && Value(sheet, "L7") == "E", "Ek-16'daki yurtdışı stajı yanıtı E/H olarak yazılır");
+}
+
+using (var archive = Open(single))
+{
+    var sheet = Read(archive, "xl/worksheets/sheet1.xml");
     Check(sheet.Descendants(s + "mergeCell").Count() == 5 && Value(sheet, "B23") != "" && Value(sheet, "C31") != "",
         "başlık birleşimleri ile dipnot ve imza alanları korunur");
     Check((string?)sheet.Root!.Element(s + "pageSetup")?.Attribute("fitToWidth") == "1"

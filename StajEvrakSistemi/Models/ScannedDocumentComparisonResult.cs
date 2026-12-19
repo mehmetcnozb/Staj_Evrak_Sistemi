@@ -24,7 +24,8 @@ public sealed record ScannedDocumentFields(
     int? EngineerCount = null,
     DateTime? BirthDate = null,
     int? PreviousInternshipDays = null,
-    string? HealthAidStatus = null);
+    string? HealthAidStatus = null,
+    bool? Abroad = null);
 
 /// <summary>
 /// Basvurudaki bilgiler ile belgeden okunan alanlarin karsilastirma sonucu.

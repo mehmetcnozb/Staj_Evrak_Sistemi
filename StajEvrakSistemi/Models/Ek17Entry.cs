@@ -12,4 +12,5 @@ public sealed record Ek17Entry(
     DateTime StartDate,
     DateTime EndDate,
     decimal NetWorkDays,
-    string CompanyName);
+    string CompanyName,
+    bool? Abroad = null);

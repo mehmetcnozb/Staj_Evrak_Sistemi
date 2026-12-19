@@ -122,7 +122,8 @@ public sealed class Ek16OcrReader
     {
         var text = new StringBuilder();
         foreach (var field in fields.Where(field => field.Status == OcrFieldStatus.Read && field.Value is not null))
-            text.Append(field.Label).Append(": ").Append(field.Value).Append('\n');
+            // Bölüme göre çözülmüş alan şablondaki adıyla verilir (firma bölümündeki "Adı" -> "İşyeri Adı").
+            text.Append(Ek16TextParser.CanonicalLabel(field.Field)).Append(": ").Append(field.Value).Append('\n');
         return Ek16TextParser.Parse(text.ToString());
     }
 
@@ -132,8 +133,21 @@ public sealed class Ek16OcrReader
         var labelWords = labels.SelectMany(label => label.Words).ToHashSet();
         var printed = layout.Words.Where(word => labelWords.Contains(word)).Select(word => word.Box).ToArray();
 
+        // Resmi Ek-16'da aynı etiket öğrenci, firma ve yetkili bölümlerinde tekrar eder; bölüm başlıklarına göre ayrılır.
+        var headings = layout.Rows
+            .Select(row => (Y: row.Average(word => word.Box.CenterY),
+                Section: Ek16TextParser.SectionOf(string.Concat(row.Select(word => word.Text)))
+                         ?? Ek16TextParser.SectionOf(string.Concat(row.Take(3).Select(word => word.Text)))))
+            .Where(row => row.Section is not null).ToArray();
+
         foreach (var label in labels)
         {
+            var section = headings.LastOrDefault(heading => heading.Y < label.Box.CenterY).Section
+                          ?? Ek16TextParser.Section.Student;
+            string? field = Ek16TextParser.Resolve(section, label.Field);
+            if (field is null)
+                continue; // yalnızca komşu değer bölgesinin sınırı olarak kullanılır
+
             // Değer bölgesi: etiketin sağından, aynı satırdaki bir sonraki etikete (veya sayfa kenarına) kadar.
             double band = Math.Max(label.Box.Height, layout.LineHeight) * 0.75;
             int top = (int)(label.Box.CenterY - band), bottom = (int)(label.Box.CenterY + band);
@@ -160,8 +174,8 @@ public sealed class Ek16OcrReader
             }
             else
             {
-                value = Ek16FieldFormat.Normalize(label.Field, value);
-                status = Ek16FieldFormat.Check(label.Field, value) switch
+                value = Ek16FieldFormat.Normalize(field, value);
+                status = Ek16FieldFormat.Check(field, value) switch
                 {
                     // Biçimi tutmayan değer, motor emin görünse de elle kontrol edilmeli.
                     FormatCheck.Invalid => OcrFieldStatus.LowConfidence,
@@ -171,7 +185,7 @@ public sealed class Ek16OcrReader
                 };
             }
 
-            yield return new Ek16FieldReading(Ek16TextParser.FieldNames[label.Field], label.Text, value,
+            yield return new Ek16FieldReading(Ek16TextParser.FieldNames[field], label.Text, value,
                 Math.Round(confidence, 3), status, pageIndex, region);
         }
     }

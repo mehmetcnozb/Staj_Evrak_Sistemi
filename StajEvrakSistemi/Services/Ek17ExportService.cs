@@ -54,7 +54,7 @@ public sealed class Ek17ExportService(DatabaseManager database)
                     verified?.BirthDate ?? ReadBirthDate(Text(11)),
                     HealthAidCode(verified?.HealthAidStatus) ?? HealthAidCode(Text(12)),
                     Text(3), reader.GetString(4), Text(5), ReadDate(reader.GetString(6)), ReadDate(reader.GetString(7)),
-                    reader.GetDecimal(8), reader.GetString(9)));
+                    reader.GetDecimal(8), reader.GetString(9), verified?.Abroad));
             }
         }
 

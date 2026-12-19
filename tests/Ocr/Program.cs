@@ -77,6 +77,22 @@ Check(scanned.StudentNumber == "210201045" && scannedError is not null, "taranm�
 var (word, wordError) = documentReader.Read(new Ek16Document(1, Path.Combine(samples, "ek16_word.docx")));
 Check(wordError is null && word.Phone == "+90 532 123 45 67" && word.AcademicYear == "2025-2026", "Word belgesi doğrudan okundu");
 
+// Fakülte sayfasındaki resmi Ek-16 (mf.kocaeli.edu.tr, staj aşamaları) doldurulmuş hâli:
+// aynı etiketler öğrenci, firma, yetkili ve onay bölümlerinde tekrar eder.
+Console.WriteLine("Resmi Ek-16 şablonu");
+var (official, officialError) = documentReader.Read(new Ek16Document(1, Path.Combine(samples, "ek16_resmi_sablon.docx")));
+Check(officialError is null && official.IdentityNumber == "10000000146" && official.FullName == "Ayşe Yılmaz",
+    "kimlik no/uyruk ve ad soyad öğrenci bölümünden okundu (yetkili ve onay adları karışmadı)");
+Check(official.CompanyName == "Örnek Yazılım A.Ş." && official.EngineerCount == 6 && official.Fax is null,
+    "firma bölümündeki Adı işyeri adı sayıldı, boş faks boş kaldı");
+Check(official.Email == "ayse.yilmaz@example.com" && official.Phone == "+90 532 111 22 33",
+    "tek kutudaki e-posta / telefon ayrıldı, 0532 biçimi +90'a çevrildi (firma telefonu alınmadı)");
+Check(official.DeclaredWorkDays == 20 && official.PreviousInternshipDays == 0
+    && official.StartDate == new DateTime(2026, 7, 6) && official.EndDate == new DateTime(2026, 8, 3),
+    "staj gün sayısı, önceki staj günü ve tarihler okundu");
+Check(official.HealthAidStatus == "1" && official.Abroad == false && official.WorkDays?.Count == 5,
+    "sağlık statüsü kutucuğu, yurtdışı (H) ve hafta sonu (H) okundu");
+
 Console.WriteLine(failures == 0 ? "\nEk-16 OCR kontrollerinin hepsi geçti." : $"\n{failures} kontrol başarısız.");
 return failures == 0 ? 0 : 1;
 

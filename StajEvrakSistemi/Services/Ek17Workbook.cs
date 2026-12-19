@@ -97,6 +97,7 @@ public static class Ek17Workbook
             SetDate(Cell('H'), entry.StartDate, styles, adjustedStyles);
             SetDate(Cell('I'), entry.EndDate, styles, adjustedStyles);
             SetNumber(Cell('J'), XmlConvert.ToString(entry.NetWorkDays));
+            SetText(Cell('L'), entry.Abroad switch { true => "E", false => "H", null => null });
             SetText(Cell('M'), entry.CompanyName);
         }
     }
