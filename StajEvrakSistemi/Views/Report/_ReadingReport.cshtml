@@ -65,6 +65,10 @@
                             }
                         </td>
                         <td>
+                            @if (field.SimilarityHint is { } hint && field.Issues.Count > 0)
+                            {
+                                <p><small>@hint</small></p>
+                            }
                             @if (field.Issues.Count == 0)
                             {
                                 <text>—</text>

@@ -372,7 +372,7 @@ public class StatusWorkflowEngine
                    EmployerStampPresent, EmployerSignaturePresent, ApprovalReviewedByUserId, ApprovalReviewedAt, UploadedAt,
                    StudentFieldsVerified, StudentFieldsVerifiedAt, InternshipFieldsVerified, InternshipFieldsVerifiedAt,
                    ContactFieldsVerified, ContactFieldsVerifiedAt, ApplicationFieldsVerified, ApplicationFieldsVerifiedAt,
-                   RejectionReason, AnalysisJson, VerifiedFieldsJson
+                   RejectionReason, AnalysisJson, VerifiedFieldsJson, OcrCorrectionsJson
             FROM Documents WHERE InternshipId = $id AND DocumentType = 'Ek16' ORDER BY Id DESC LIMIT 1;
             """;
         command.Parameters.AddWithValue("$id", applicationId);
@@ -387,7 +387,10 @@ public class StatusWorkflowEngine
             throw new InvalidOperationException("Başvuru Ek-16 veri setiyle yeniden doğrulanmalı.");
         var reading = reader.IsDBNull(19) ? null : Ek16AnalysisStore.ParseResult(documentId, reader.GetString(19));
         if (reading is not null)
+        {
+            reading = ManualOcrReview.Apply(reading, ManualOcrReview.Parse(reader.IsDBNull(21) ? null : reader.GetString(21)));
             errors.AddRange(Ek16ReadingValidator.GetIssues(reading).Select(issue => issue.Message));
+        }
         // Eski bir incelemenin doğrulama bayrakları, belgedeki eksik mühendis sayısını gizlememeli.
         var scanned = reading?.Fields ?? (reader.IsDBNull(20) ? null
             : JsonSerializer.Deserialize<ScannedDocumentFields>(reader.GetString(20)));

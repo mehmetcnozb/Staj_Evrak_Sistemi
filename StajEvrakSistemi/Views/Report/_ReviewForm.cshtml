@@ -34,6 +34,33 @@
                 </label>
             </div>
         </fieldset>
+        @{
+            var candidates = Model.DocumentReading?.Ocr?.Fields.Where(ManualOcrReview.CanCorrect).ToArray()
+                ?? Array.Empty<Ek16FieldReading>();
+        }
+        @if (candidates.Length > 0)
+        {
+            <fieldset>
+                <legend>OCR alanlarını belgeye bakarak doğrula</legend>
+                <p>Yalnızca OCR yanlış okuduysa belgede gerçekten yazan değeri girin. Boş veya yanlış yazılmış belgeyi bu formdan düzeltmeyin. Boş bırakılan düzeltmeler uygulanmaz.</p>
+                @foreach (var field in candidates)
+                {
+                    var saved = Model.OcrCorrections?.FirstOrDefault(item => item.Field == field.Field);
+                    <div>
+                        <label for="correction-@field.Field">@field.Label</label>
+                        <p><small>Ham OCR: @(field.Value ?? "Okunamadı") · @field.Status</small></p>
+                        <p><a asp-action="OcrRegion" asp-route-id="@Model.Application.Id" asp-route-documentId="@Model.Document!.Id"
+                            asp-route-field="@field.Field" target="_blank" rel="noopener">Belgedeki alanı göster</a></p>
+                        <input id="correction-@field.Field" name="Review.Corrections[@field.Field]" type="text" maxlength="500"
+                            value="@Model.Review.Corrections.GetValueOrDefault(field.Field)" autocomplete="off" />
+                        @if (saved is not null)
+                        {
+                            <p><small>Doğrulayan yönetici #@saved.ReviewedBy · @InternshipDateValidator.ToTurkeyTime(saved.ReviewedAt).ToString("dd.MM.yyyy HH:mm")</small></p>
+                        }
+                    </div>
+                }
+            </fieldset>
+        }
         <button type="submit">Form ve veri setiyle karşılaştır</button>
     </form>
 </section>

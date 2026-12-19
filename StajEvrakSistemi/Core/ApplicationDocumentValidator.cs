@@ -26,10 +26,8 @@ public static class ApplicationDocumentValidator
         var errors = GetApplicationErrors(application).ToList();
         string? formSemester = InternshipDateValidator.NormalizeSemester(application.Semester);
         string? documentSemester = InternshipDateValidator.NormalizeSemester(scanned.Semester);
-        if (documentSemester is null)
-            errors.Add(new(Ek16Field.Semester, formSemester, scanned.Semester,
-                "Belgenin teslim edildigi yariyil okunamadi."));
-        else if (formSemester is not null && !string.Equals(formSemester, documentSemester, StringComparison.OrdinalIgnoreCase))
+        // Resmi Ek-16 yalnızca öğretim yılı içerebilir; ayrı yarıyıl kutusu zorunlu değildir.
+        if (documentSemester is not null && formSemester is not null && !string.Equals(formSemester, documentSemester, StringComparison.OrdinalIgnoreCase))
             errors.Add(new(Ek16Field.Semester, formSemester, documentSemester, "Form ve belgedeki yariyil uyusmuyor."));
 
         if (string.IsNullOrWhiteSpace(scanned.CompanyName))

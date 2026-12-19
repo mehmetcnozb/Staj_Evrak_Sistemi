@@ -51,7 +51,8 @@ internal static class Ek16ReadingValidator
     // Haftalık günler formdan alınabilir. Ad ve tarih bilgileri farklı şablonlarda tek veya ayrı kutulardadır.
     private static bool CanBeEmpty(string field, ScannedDocumentFields scanned) => field switch
     {
-        nameof(ScannedDocumentFields.Fax) or nameof(ScannedDocumentFields.WorkDays) => true,
+        nameof(ScannedDocumentFields.Fax) or nameof(ScannedDocumentFields.WorkDays)
+            or nameof(ScannedDocumentFields.Semester) => true,
         "FirstName" or "LastName" => !string.IsNullOrWhiteSpace(scanned.FullName),
         "InternshipDates" => scanned.StartDate.HasValue && scanned.EndDate.HasValue,
         _ => false

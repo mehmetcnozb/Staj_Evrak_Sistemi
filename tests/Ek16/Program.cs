@@ -114,6 +114,68 @@ Check(transfer is { Status: GoogleFormTransferStatus.Pending, AttemptCount: 0 }
     "Tamamlandı geçişinde doğrulanan tarih ve net staj günü Google Form kuyruğuna alınmalı.");
 Console.WriteLine("Düzeltilen Ek-16 yeniden okundu, onaylandı ve Google Form aktarımı kuyruğa alındı.");
 
+// Resmi şablonda yarıyıl kutusu bulunmaması hata değildir; varsa uyuşmazlık yine engellenir.
+var details = internships.GetApplication(admin, appId);
+Check(!ApplicationDocumentValidator.Compare(details, fields with { Semester = null }).Any(x => x.Field == Ek16Field.Semester),
+    "Yarıyıl yazılmayan resmi Ek-16 reddedilmemeli.");
+Check(ApplicationDocumentValidator.Compare(details, fields with { Semester = "Güz" }).Any(x => x.Field == Ek16Field.Semester),
+    "Fiilen belirtilen farklı yarıyıl otomatik geçmemeli.");
+details.Address = "Yahya Kaptan Mah. Ali Blv. No:5 D:3 İzmit/Kocaeli";
+Check(!ContactDocumentValidator.Compare(details, fields with { Address = "Ali Bulvarı Yahya Kaptan Mahallesi No:5 Daire:3 İzmit / Kocaeli" })
+    .Any(x => x.Field == Ek16Field.Address), "Serbest adres sırası ve kısaltmalar eşdeğer olmalı.");
+Check(ContactDocumentValidator.Compare(details, fields with { Address = "Ali Bulvarı Yahya Kaptan Mahallesi No:6 Daire:3 İzmit/Kocaeli" })
+    .Any(x => x.Field == Ek16Field.Address), "Farklı bina numarası kabul edilmemeli.");
+Check(ContactDocumentValidator.Compare(details, fields with { Address = null }).Any(x => x.Field == Ek16Field.Address),
+    "Boş adres kabul edilmemeli.");
+
+// İkinci başvuru: el yazısı OCR hatası, elle doğrulama, veritabanı kaydı ve onay.
+details.Address = address;
+appId = internships.CreateApplication(student, details);
+var box = new OcrBox(10, 10, 100, 30);
+var deptOcr = new Ek16FieldReading(nameof(ScannedDocumentFields.Department), "Bölüm", "Bilgisayar Muhendisli", .81, OcrFieldStatus.Read, 0, box);
+var yearOcr = new Ek16FieldReading(nameof(ScannedDocumentFields.AcademicYear), "Öğretim yılı", "2015-226", .31, OcrFieldStatus.LowConfidence, 0, box);
+var birthOcr = new Ek16FieldReading(nameof(ScannedDocumentFields.BirthDate), "Doğum tarihi", "14.03.203", .4, OcrFieldStatus.LowConfidence, 0, box);
+var emptyPhone = new Ek16FieldReading(nameof(ScannedDocumentFields.Phone), "Telefon", null, 0, OcrFieldStatus.Empty, 0, box);
+var fake = UploadScan("ek16_el_yazili.jpg", fields with { Department = deptOcr.Value, AcademicYear = null, BirthDate = null, Semester = null, Phone = null },
+    [deptOcr, yearOcr, birthOcr, emptyPhone], []);
+workflow.ChangeStatus(appId, ApplicationStatus.UnderReview, admin, "");
+var fixes = new Dictionary<string, string?> { [deptOcr.Field] = department, [yearOcr.Field] = "2025-2026", [birthOcr.Field] = "14.03.2003" };
+var invalid = new Dictionary<string, string?>(fixes) { [emptyPhone.Field] = phone };
+MustFail(() => matcher.ReviewScannedDocument(admin, appId, fake.DocumentId, fake.Fields, review, corrections: invalid),
+    "Gerçekten boş telefon elle doldurulmamalı.");
+matcher.ReviewScannedDocument(admin, appId, fake.DocumentId, fake.Fields, review, corrections: fixes);
+MustFail(() => workflow.ApproveAndComplete(appId, admin), "Boş telefon düzeltilmeden onaylanmamalı.");
+workflow.ChangeStatus(appId, ApplicationStatus.FaultyOrMissing, admin, "Telefon eksik");
+
+var recoverable = UploadScan("ek16_el_yazili.jpg", fields with { Department = deptOcr.Value, AcademicYear = null, BirthDate = null, Semester = null },
+    [deptOcr, yearOcr, birthOcr], []);
+workflow.ChangeStatus(appId, ApplicationStatus.UnderReview, admin, "");
+matcher.ReviewScannedDocument(admin, appId, recoverable.DocumentId, recoverable.Fields, review);
+MustFail(() => workflow.ApproveAndComplete(appId, admin), "Yeni belge eski düzeltmeleri devralmamalı.");
+var wrongFix = new Dictionary<string, string?>(fixes) { [deptOcr.Field] = "Makine Mühendisliği" };
+matcher.ReviewScannedDocument(admin, appId, recoverable.DocumentId, recoverable.Fields, review, corrections: wrongFix);
+MustFail(() => workflow.ApproveAndComplete(appId, admin), "Elle yazılan gerçek uyuşmazlık onaylanmamalı.");
+matcher.ReviewScannedDocument(admin, appId, recoverable.DocumentId, recoverable.Fields, review, corrections: fixes);
+Check(Latest().RejectionReason is null, $"OCR düzeltmeleri tekrar doğrulanamadı: {Latest().RejectionReason}");
+using (var conn = database.GetConnection())
+using (var cmd = conn.CreateCommand())
+{
+    cmd.CommandText = "SELECT AnalysisJson, OcrCorrectionsJson FROM Documents WHERE Id = $id;";
+    cmd.Parameters.AddWithValue("$id", recoverable.DocumentId);
+    using var row = cmd.ExecuteReader();
+    Check(row.Read(), "Belgeler kaydı bulunamadı.");
+    var raw = JsonSerializer.Deserialize<Ek16DocumentReading>(row.GetString(0))!;
+    var audit = JsonSerializer.Deserialize<OcrFieldCorrection[]>(row.GetString(1))!;
+    Check(raw.Fields.Department == deptOcr.Value && audit.Length == 3
+        && audit.All(item => item.ReviewedBy == admin.Id && item.ReviewedAt == Now()), "Ham OCR ve yönetici kayıtları korunmalı.");
+}
+matcher.ReviewScannedDocument(admin, appId, recoverable.DocumentId, recoverable.Fields, review);
+workflow.ApproveAndComplete(appId, admin);
+Check(Latest().IsApproved && internships.GetApplication(admin, appId).Status == ApplicationStatus.Completed,
+    "Yönetici tarafından doğrulanan OCR hataları son onayı engellememeli.");
+Console.WriteLine("Yarıyıl, adres ve denetimli OCR doğrulama kontrolleri geçti.");
+
+
 Ek16Document Latest() => documents.GetLatestEk16Documents(admin)[appId];
 
 string WordCopy(string source, string name, string before, string after)

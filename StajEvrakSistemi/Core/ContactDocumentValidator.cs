@@ -28,6 +28,15 @@ public static class ContactDocumentValidator
         {
             if (field == Ek16Field.Fax && (string.IsNullOrWhiteSpace(form) || string.IsNullOrWhiteSpace(document)))
                 continue;
+            if (field == Ek16Field.Address)
+            {
+                // Kağıt formdaki adres serbest yazılabilir; gerçek adres farklılığı yine engellenir.
+                if (string.IsNullOrWhiteSpace(document))
+                    errors.Add(new(field, form, document, "Belgedeki adres eksik."));
+                else if (!FormatValidator.AreDocumentAddressesEquivalent(form, document))
+                    errors.Add(new(field, form, document, "Adres form ile belge arasinda uyusmuyor."));
+                continue;
+            }
             if (field != Ek16Field.Fax)
                 CheckFormat(errors, field, document, "Belgedeki");
             CompareValue(errors, field, form, document, "belge");

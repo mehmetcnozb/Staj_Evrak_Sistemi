@@ -86,6 +86,7 @@ public class DatabaseManager
         EnsureColumn(connection, transaction, "Documents", "ApprovalReviewedAt", "TEXT");
         EnsureColumn(connection, transaction, "Documents", "VerifiedFieldsJson", "TEXT");
         EnsureColumn(connection, transaction, "Documents", "AnalysisJson", "TEXT");
+        EnsureColumn(connection, transaction, "Documents", "OcrCorrectionsJson", "TEXT");
         EnsureColumn(connection, transaction, "Documents", "AnalysisLeaseUntil", "INTEGER");
         using (var index = connection.CreateCommand())
         {
@@ -232,6 +233,7 @@ public class DatabaseManager
             ApprovalReviewedAt TEXT,
             VerifiedFieldsJson TEXT,
             AnalysisJson TEXT,
+            OcrCorrectionsJson TEXT,
             AnalysisLeaseUntil INTEGER,
             StudentFieldsVerified INTEGER NOT NULL DEFAULT 0 CHECK (StudentFieldsVerified IN (0, 1)),
             StudentFieldsVerifiedAt TEXT,

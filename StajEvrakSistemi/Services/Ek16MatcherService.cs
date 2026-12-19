@@ -115,17 +115,17 @@ public class Ek16MatcherService
     }
 
     public void ReviewScannedDocument(User admin, int applicationId, int documentId, ScannedDocumentFields scanned,
-        DocumentApprovalFields approval, string? readError = null)
+        DocumentApprovalFields approval, string? readError = null, IReadOnlyDictionary<string, string?>? corrections = null)
     {
         ArgumentNullException.ThrowIfNull(approval);
         if (admin.Role != UserRole.Admin || !admin.HasPermission(Permission.ReviewDocument))
             throw new ForbiddenAccessException("Bu işlemi yalnızca yönetici yapabilir.");
 
-        CompareScannedDocumentWithDataset(admin, applicationId, documentId, scanned, approval, readError);
+        CompareScannedDocumentWithDataset(admin, applicationId, documentId, scanned, approval, readError, corrections);
     }
 
     private Ek16ComparisonResult CompareScannedDocumentWithDataset(
-        User user, int applicationId, int documentId, ScannedDocumentFields scanned, DocumentApprovalFields? approval, string? readError = null)
+        User user, int applicationId, int documentId, ScannedDocumentFields scanned, DocumentApprovalFields? approval, string? readError = null, IReadOnlyDictionary<string, string?>? corrections = null)
     {
         ArgumentNullException.ThrowIfNull(scanned);
 
@@ -133,7 +133,7 @@ public class Ek16MatcherService
         using var transaction = connection.BeginTransaction();
 
         var result = CompareScannedDocumentWithDataset(connection, transaction, user, applicationId, documentId,
-            scanned, approval, readError, ApplicationStatus.UnderReview);
+            scanned, approval, readError, ApplicationStatus.UnderReview, corrections);
         transaction.Commit();
         return result;
     }
@@ -150,17 +150,31 @@ public class Ek16MatcherService
 
     private Ek16ComparisonResult CompareScannedDocumentWithDataset(SqliteConnection connection, SqliteTransaction transaction,
         User user, int applicationId, int documentId, ScannedDocumentFields scanned,
-        DocumentApprovalFields? approval, string? readError, ApplicationStatus expectedStatus)
+        DocumentApprovalFields? approval, string? readError, ApplicationStatus expectedStatus,
+        IReadOnlyDictionary<string, string?>? corrections = null)
     {
         var app = LoadAuthorizedApplication(connection, transaction, user, applicationId);
         if (user.Role == UserRole.Student && app.Status == ApplicationStatus.Completed)
             throw new ForbiddenAccessException("Tamamlanan belgeyi yalnızca yönetici değiştirebilir.");
         if (approval is not null && app.Status != expectedStatus)
             throw new InvalidOperationException("Başvurunun mevcut durumunda inceleme kaydedilemez.");
-        var (uploadedAt, analysis) = GetLatestDocument(connection, transaction, applicationId, documentId);
+        var (uploadedAt, analysis, savedCorrections) = GetLatestDocument(connection, transaction, applicationId, documentId);
 
-        // Kayıtlı analiz varsa yalnızca son belgeye ait alanlar ve OCR bulguları kullanılır.
+        // Ham OCR verisi değişmez; yalnızca son belgeye ait yönetici incelemesi uygulanır.
         var reading = analysis ?? new Ek16DocumentReading(documentId, scanned, readError);
+        if (corrections is not null)
+        {
+            if (approval is null || user.Role != UserRole.Admin || !user.HasPermission(Permission.ReviewDocument))
+                throw new ForbiddenAccessException("OCR alanlarını yalnızca yönetici inceleyebilir.");
+            savedCorrections = ManualOcrReview.Create(reading, corrections, savedCorrections, user.Id, _utcNow());
+            using var save = connection.CreateCommand();
+            save.Transaction = transaction;
+            save.CommandText = "UPDATE Documents SET OcrCorrectionsJson = $json WHERE Id = $id;";
+            save.Parameters.AddWithValue("$json", JsonSerializer.Serialize(savedCorrections));
+            save.Parameters.AddWithValue("$id", documentId);
+            save.ExecuteNonQuery();
+        }
+        reading = ManualOcrReview.Apply(reading, savedCorrections);
         var result = CompareDocument(connection, transaction, app, reading, uploadedAt, approval);
         SaveVerification(connection, transaction, result, documentId);
 
@@ -274,13 +288,13 @@ public class Ek16MatcherService
         return app;
     }
 
-    private static (DateTime UploadedAt, Ek16DocumentReading? Reading) GetLatestDocument(
+    private static (DateTime UploadedAt, Ek16DocumentReading? Reading, IReadOnlyList<OcrFieldCorrection> Corrections) GetLatestDocument(
         SqliteConnection connection, SqliteTransaction transaction, int applicationId, int documentId)
     {
         using var latest = connection.CreateCommand();
         latest.Transaction = transaction;
         latest.CommandText = """
-            SELECT Id, UploadedAt, AnalysisJson FROM Documents WHERE InternshipId = $id AND DocumentType = 'Ek16'
+            SELECT Id, UploadedAt, AnalysisJson, OcrCorrectionsJson FROM Documents WHERE InternshipId = $id AND DocumentType = 'Ek16'
             ORDER BY Id DESC LIMIT 1;
             """;
         latest.Parameters.AddWithValue("$id", applicationId);
@@ -289,7 +303,8 @@ public class Ek16MatcherService
             throw new InvalidOperationException("Karşılaştırma son yüklenen Ek-16 belgesine ait olmalı.");
         var uploadedAt = DateTime.Parse(row.GetString(1), CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
-        return (uploadedAt, row.IsDBNull(2) ? null : Ek16AnalysisStore.ParseResult(documentId, row.GetString(2)));
+        return (uploadedAt, row.IsDBNull(2) ? null : Ek16AnalysisStore.ParseResult(documentId, row.GetString(2)),
+            ManualOcrReview.Parse(row.IsDBNull(3) ? null : row.GetString(3)));
     }
 
     private static List<Ek16Discrepancy> GetScannedDiscrepancies(ApplicationInfo app, ScannedDocumentFields scanned)

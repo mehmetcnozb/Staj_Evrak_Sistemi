@@ -1,5 +1,6 @@
 using System.Globalization;
 using StajEvrakSistemi.Models;
+using StajEvrakSistemi.Services;
 
 namespace StajEvrakSistemi.Web;
 
@@ -28,7 +29,9 @@ public sealed record Ek16ReadingReport(IReadOnlyList<Ek16ReadingField> Fields, I
                 OcrFieldStatus.NotFound => "Etiket bulunamadı",
                 _ => null
             };
-            return new(label, read ?? recognized?.Value, form, dataset, issues[field].Distinct().ToArray(), status);
+            var hint = field is Ek16Field.FullName or Ek16Field.Department or Ek16Field.CompanyName
+                ? ManualOcrReview.SimilarityHint(read ?? recognized?.Value, dataset ?? form) : null;
+            return new(label, read ?? recognized?.Value, form, dataset, issues[field].Distinct().ToArray(), status, hint);
         }
 
         Ek16ReadingField[] fields =
@@ -72,4 +75,4 @@ public sealed record Ek16ReadingReport(IReadOnlyList<Ek16ReadingField> Fields, I
 }
 
 public sealed record Ek16ReadingField(string Label, string? ReadValue, string? ApplicationValue,
-    string? DatasetValue, IReadOnlyList<string> Issues, string? OcrStatus);
+    string? DatasetValue, IReadOnlyList<string> Issues, string? OcrStatus, string? SimilarityHint = null);

@@ -15,7 +15,7 @@ public static class FormatValidator
     private static readonly Regex EmailPattern = new(
         @"\A[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}\z", Options);
     private static readonly Regex AddressPattern = new(
-        @"\A(?<neighborhood>.+?)\s+Mah(?:allesi|alle)?\.?\s+(?<street>.+?)\s+(?:(?<avenue>Cad(?:desi)?\.?)|Sok(?:ak|a[g\u011f][i\u0131])?\.?|Sk\.?)\s+(?:Bina\s+)?No:?\s*(?<building>[0-9]+[A-Za-z]?(?:/[A-Za-z0-9]+)?)\s+(?:Daire(?:\s+No)?|D):?\s*(?<flat>[0-9]+[A-Za-z]?)\s+(?<district>[\p{L}0-9 .'-]+)\s*/\s*(?<city>[\p{L}0-9 .'-]+)\z",
+        @"\A(?<neighborhood>.+?)\s+Mah(?:allesi|alle)?\.?\s+(?<street>.+?)\s+(?:(?<avenue>Cad(?:desi)?\.?)|(?<boulevard>Blv\.?|Bulv(?:ar[ıi])?\.?)|Sok(?:ak|a[g\u011f][i\u0131])?\.?|Sk\.?)\s+(?:Bina\s+)?No:?\s*(?<building>[0-9]+[A-Za-z]?(?:/[A-Za-z0-9]+)?)\s+(?:Daire(?:\s+No)?|D):?\s*(?<flat>[0-9]+[A-Za-z]?)\s+(?<district>[\p{L}0-9 .'-]+)\s*/\s*(?<city>[\p{L}0-9 .'-]+)\z",
         Options | RegexOptions.IgnoreCase);
 
     public static bool IsValidStudentNumber(string? value) => !string.IsNullOrWhiteSpace(value);
@@ -66,10 +66,37 @@ public static class FormatValidator
         if (!match.Success)
             return Normalize(address.Replace(',', ' '));
 
-        return string.Join('|', match.Groups["avenue"].Success ? "C" : "S",
+        return string.Join('|', match.Groups["avenue"].Success ? "C" : match.Groups["boulevard"].Success ? "B" : "S",
             Normalize(match.Groups["neighborhood"].Value), Normalize(match.Groups["street"].Value),
             Normalize(match.Groups["building"].Value), Normalize(match.Groups["flat"].Value),
             Normalize(match.Groups["district"].Value), Normalize(match.Groups["city"].Value));
+    }
+
+    // Serbest yazım: aynı bileşenler ve numaralar korunur. Yakın ama farklı adres otomatik kabul edilmez.
+    internal static bool AreDocumentAddressesEquivalent(string? form, string document)
+    {
+        if (string.IsNullOrWhiteSpace(form))
+            return false;
+        if (NormalizeAddress(form) == NormalizeAddress(document))
+            return true;
+
+        string Canonical(string input)
+        {
+            var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            string value = input.ToLower(tr);
+            value = Regex.Replace(value, @"\bmah(?:allesi|alle)?\b\.?", " mah ");
+            value = Regex.Replace(value, @"\bcad(?:desi)?\b\.?", " cad ");
+            value = Regex.Replace(value, @"\b(?:sk|sok(?:ak|ağ[ıi])?)\b\.?", " sk ");
+            value = Regex.Replace(value, @"\b(?:blv|bulv(?:ar[ıi])?)\b\.?", " blv ");
+            value = Regex.Replace(value, @"\b(?:bina\s+)?no\s*:?\s*(?=\d)", " no ");
+            value = Regex.Replace(value, @"\b(?:daire(?:\s+no)?|d)\s*:?\s*(?=\d)", " d ");
+            // Noktalama/boşluk biçimi eşitlenir; sayıların sırası ve bağı korunsun.
+            value = Regex.Replace(value, @"\s*/\s*", "/");
+            value = string.Join(' ', Regex.Split(value.Trim(), @"[\s,.;:]+").Where(part => part.Length > 0));
+            return Regex.Replace(value, @"^(?<street>.+? (?:cad|sk|blv)) (?<neighborhood>.+? mah) (?=no )",
+                "${neighborhood} ${street} ");
+        }
+        return Canonical(form) == Canonical(document);
     }
 
     public static IReadOnlyList<string> GetApplicationErrors(InternshipApplication application)

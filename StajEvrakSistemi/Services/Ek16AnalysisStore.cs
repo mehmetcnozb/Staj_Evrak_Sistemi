@@ -51,6 +51,15 @@ public sealed class Ek16AnalysisStore(DatabaseManager database)
         return command.ExecuteScalar() is string json ? ParseResult(documentId, json) : null;
     }
 
+    internal IReadOnlyList<OcrFieldCorrection> GetCorrections(int documentId)
+    {
+        using var connection = database.GetConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT OcrCorrectionsJson FROM Documents WHERE Id = $id AND DocumentType = 'Ek16';";
+        command.Parameters.AddWithValue("$id", documentId);
+        return ManualOcrReview.Parse(command.ExecuteScalar() as string);
+    }
+
     internal static Ek16DocumentReading ParseResult(int documentId, string json)
     {
         var reading = JsonSerializer.Deserialize<Ek16DocumentReading>(json);

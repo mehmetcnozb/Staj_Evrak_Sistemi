@@ -53,6 +53,46 @@ public sealed class ReportController(AuthService auth, InternshipService interns
             $"Ek-16-{document.Id}.{document.FileFormat}");
     }
 
+    [Authorize(Roles = RolePermissions.RoleAdmin), HttpGet]
+    public IActionResult OcrRegion(int id, int documentId, string field)
+    {
+        var document = documents.GetDocuments(HttpContext.GetCurrentUser(), id).LastOrDefault();
+        if (document is null || document.Id != documentId || !System.IO.File.Exists(document.FilePath))
+            return NotFound();
+        var reading = analyses.GetResult(documentId)?.Ocr?.Fields.SingleOrDefault(item => item.Field == field);
+        if (reading is null || !ManualOcrReview.CanCorrect(reading) || reading.Region is not { } region)
+            return NotFound();
+        try
+        {
+            var pages = Services.Ocr.Ek16PageImage.Load(document.FilePath, document.FileFormat);
+            try
+            {
+                if (reading.Page >= pages.Count)
+                    return NotFound();
+                var page = pages[reading.Page];
+                var box = page.Clip(region);
+                if (box.Width < 1 || box.Height < 1)
+                    return NotFound();
+                var image = page.ToOcrImage(original: true);
+                // OCR koordinatları özgün dosya yerine hazırlanmış sayfanın koordinatlarıdır.
+                // SVG yalnızca sayısal koordinat ve yerel PNG içerir; kullanıcı metni eklenmez.
+                var svg = FormattableString.Invariant($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{box.X} {box.Y} {box.Width} {box.Height}\" width=\"{box.Width}\" height=\"{box.Height}\"><image href=\"data:image/png;base64,{Convert.ToBase64String(image.Png)}\" width=\"{image.Width}\" height=\"{image.Height}\"/></svg>");
+                Response.Headers["Content-Security-Policy"] = "default-src 'none'; img-src data:; sandbox";
+                return Content(svg, "image/svg+xml");
+            }
+            finally
+            {
+                foreach (var page in pages)
+                    page.Dispose();
+            }
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning(error, "Ek-16 OCR bölgesi görüntülenemedi.");
+            return NotFound();
+        }
+    }
+
     [Authorize(Roles = RolePermissions.RoleAdmin), HttpPost]
     public async Task<IActionResult> ReplaceDocument([FromRoute] int id, int documentId, IFormFile? file,
         CancellationToken cancellationToken)
@@ -111,7 +151,7 @@ public sealed class ReportController(AuthService auth, InternshipService interns
             try
             {
                 matcher.ReviewScannedDocument(HttpContext.GetCurrentUser(), id, review.DocumentId,
-                    report.ReadFields, review.ToApprovalFields(), report.ReadError);
+                    report.ReadFields, review.ToApprovalFields(), report.ReadError, review.Corrections);
                 TempData["ReportNotice"] = "Ek-16 inceleme sonucu kaydedildi.";
                 return RedirectToAction(nameof(Details), new { id });
             }
@@ -192,16 +232,24 @@ public sealed class ReportController(AuthService auth, InternshipService interns
             EmployerStampPresent = document?.ApprovalFields.EmployerStampPresent,
             EmployerSignaturePresent = document?.ApprovalFields.EmployerSignaturePresent
         };
+        IReadOnlyList<OcrFieldCorrection> corrections = [];
         Ek16DocumentReading? documentReading = null;
         Ek16ReadingReport? reading = null;
         if (user.Role == UserRole.Admin && document is not null
             && (includeReadingPreview || application.Status == ApplicationStatus.UnderReview))
         {
             documentReading = analyses.GetResult(document.Id);
-            if (includeReadingPreview && documentReading is not null)
+            if (documentReading is not null)
             {
-                var comparison = matcher.PreviewDocumentComparison(user, id, documentReading, document.UploadedAt);
-                reading = Ek16ReadingReport.Create(application, student as Student, documentReading, comparison);
+                corrections = analyses.GetCorrections(document.Id);
+                if (input is null)
+                    review.Corrections = corrections.ToDictionary(item => item.Field, item => (string?)item.Value);
+                if (includeReadingPreview)
+                {
+                    var effective = ManualOcrReview.Apply(documentReading, corrections);
+                    var comparison = matcher.PreviewDocumentComparison(user, id, effective, document.UploadedAt);
+                    reading = Ek16ReadingReport.Create(application, student as Student, effective, comparison);
+                }
             }
         }
         var showTransfer = user.Role == UserRole.Admin && application.Status == ApplicationStatus.Completed && document is not null
@@ -210,6 +258,6 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         var setupError = showTransfer && transfer?.Status != GoogleFormTransferStatus.Succeeded
             ? googleFormCompletion.GetMappingError(application.GoogleFormUrl) ?? googleFormClient.ConfigurationError : null;
         return new ApplicationReport(application, student?.FullName ?? "", document, workflow.GetHistory(id), review,
-            documentReading, transfer, setupError, reading);
+            documentReading, transfer, setupError, reading, corrections);
     }
 }
