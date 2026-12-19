@@ -59,7 +59,7 @@ public class Ek16MatcherService
 
         EnsureActor(connection, transaction, admin);
         if (admin.Role != UserRole.Admin || !admin.HasPermission(Permission.ViewAllInternships))
-            throw new ForbiddenAccessException("Toplu karsilastirmayi yalnizca yonetici yapabilir.");
+            throw new ForbiddenAccessException("Toplu karşılaştırmayı yalnızca yönetici yapabilir.");
 
         var results = LoadApplications(connection, transaction, applicationId: null)
             .Select(application => Compare(connection, transaction, application))
@@ -272,7 +272,7 @@ public class Ek16MatcherService
     private static void EnsureActor(SqliteConnection connection, SqliteTransaction transaction, User user)
     {
         if (user is null)
-            throw new LoginRequiredException("Karsilastirma icin giris yapmalisiniz.");
+            throw new LoginRequiredException("Karşılaştırma için giriş yapmalısınız.");
         UserGuard.EnsureUserInDatabase(connection, transaction, user);
     }
 
@@ -281,10 +281,10 @@ public class Ek16MatcherService
     {
         EnsureActor(connection, transaction, user);
         var app = LoadApplications(connection, transaction, applicationId).SingleOrDefault()
-            ?? throw new KeyNotFoundException("Karsilastirilacak basvuru bulunamadi.");
+            ?? throw new KeyNotFoundException("Karşılaştırılacak başvuru bulunamadı.");
         if (!user.HasPermission(Permission.ViewAllInternships)
             && !(user.HasPermission(Permission.ViewOwnInternships) && app.StudentId == user.Id))
-            throw new ForbiddenAccessException("Yalnizca kendi basvurunuzun bilgilerini karsilastirabilirsiniz.");
+            throw new ForbiddenAccessException("Yalnızca kendi başvurunuzun bilgilerini karşılaştırabilirsiniz.");
         return app;
     }
 
@@ -310,11 +310,11 @@ public class Ek16MatcherService
     private static List<Ek16Discrepancy> GetScannedDiscrepancies(ApplicationInfo app, ScannedDocumentFields scanned)
     {
         var errors = GetApplicationValidationErrors(app);
-        CompareWithScanned(errors, Ek16Field.StudentNumber, "Ogrenci numarasi", app.StudentNumber, scanned.StudentNumber, false);
-        CompareWithScanned(errors, Ek16Field.IdentityNumber, "Kimlik numarasi", app.IdentityNumber, scanned.IdentityNumber, false);
+        CompareWithScanned(errors, Ek16Field.StudentNumber, "Öğrenci numarası", app.StudentNumber, scanned.StudentNumber, false);
+        CompareWithScanned(errors, Ek16Field.IdentityNumber, "Kimlik numarası", app.IdentityNumber, scanned.IdentityNumber, false);
         CompareWithScanned(errors, Ek16Field.FullName, "Ad soyad", app.FullName, scanned.FullName, true);
         CompareWithScanned(errors, Ek16Field.Department, "Bolum", app.Department, scanned.Department, true);
-        CompareWithScanned(errors, Ek16Field.AcademicYear, "Ogretim yili", app.AcademicYear, scanned.AcademicYear, false);
+        CompareWithScanned(errors, Ek16Field.AcademicYear, "Öğretim yılı", app.AcademicYear, scanned.AcademicYear, false);
         if (!string.IsNullOrWhiteSpace(scanned.IdentityNumber))
             CheckIdentity(errors, scanned.IdentityNumber.Trim(), app.IsForeign, "Belgedeki");
         return errors;
@@ -327,9 +327,9 @@ public class Ek16MatcherService
         errors.AddRange(ApplicationDocumentValidator.GetApplicationErrors(GetApplicationDetails(app)));
         CheckIdentity(errors, app.IdentityNumber?.Trim(), app.IsForeign, "Kayitli");
         if (!FormatValidator.IsValidStudentNumber(app.StudentNumber))
-            errors.Add(new(Ek16Field.StudentNumber, app.StudentNumber, null, "Kayitli ogrenci numarasi bos olamaz."));
+            errors.Add(new(Ek16Field.StudentNumber, app.StudentNumber, null, "Kayıtlı öğrenci numarası boş olamaz."));
         if (!InternshipDateValidator.IsAcademicYearValid(app.AcademicYear))
-            errors.Add(new(Ek16Field.AcademicYear, app.AcademicYear, null, "Kayitli ogretim yilinin bicimi gecersiz."));
+            errors.Add(new(Ek16Field.AcademicYear, app.AcademicYear, null, "Kayıtlı öğretim yılının biçimi geçersiz."));
         return errors;
     }
 
@@ -337,8 +337,8 @@ public class Ek16MatcherService
     {
         if (!IdentityNumberValidator.IsValidForNationality(identity, isForeign, validateChecksum: true))
             errors.Add(new(Ek16Field.IdentityNumber, identity, null, isForeign
-                ? $"{source} yabanci kimlik numarasi 11 rakamdan olusmali ve 99 ile baslamali."
-                : $"{source} T.C. kimlik numarasinin bicimi veya kontrol haneleri gecersiz."));
+                ? $"{source} yabancı kimlik numarası 11 rakamdan oluşmalı ve 99 ile başlamalı."
+                : $"{source} T.C. kimlik numarasının biçimi veya kontrol haneleri geçersiz."));
     }
 
     private Ek16ComparisonResult Compare(
@@ -365,7 +365,7 @@ public class Ek16MatcherService
         CheckIdentity(discrepancies, official.IdentityNumber, official.IsForeign, "Veri setindeki");
         if (app.IsForeign != official.IsForeign)
             discrepancies.Add(new(Ek16Field.Nationality, app.IsForeign ? "Yabanci" : "T.C.", official.Nationality,
-                "Kayitli uyruk secimi veri setindeki uyrukla uyusmuyor."));
+                "Kayıtlı uyruk seçimi veri setindeki uyrukla uyuşmuyor."));
 
         CompareExact(discrepancies, Ek16Field.StudentNumber, "Öğrenci numarası", app.StudentNumber, official.StudentNumber, source);
         CompareExact(discrepancies, Ek16Field.IdentityNumber, "T.C./Yabancı kimlik numarası", app.IdentityNumber, official.IdentityNumber, source);

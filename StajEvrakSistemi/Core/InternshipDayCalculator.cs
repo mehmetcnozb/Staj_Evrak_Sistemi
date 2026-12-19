@@ -16,18 +16,18 @@ public static class InternshipDayCalculator
         DateOnly lastDay = DateOnly.FromDateTime(endDate);
 
         if (lastDay < firstDay)
-            throw new ArgumentException("Staj bitisi baslangictan once olamaz.", nameof(endDate));
+            throw new ArgumentException("Staj bitişi başlangıçtan önce olamaz.", nameof(endDate));
 
         var selectedDays = workDays.ToHashSet();
         if (selectedDays.Any(day => !Enum.IsDefined(day)))
-            throw new ArgumentException("Gecersiz bir calisma gunu secildi.", nameof(workDays));
+            throw new ArgumentException("Geçersiz bir çalışma günü seçildi.", nameof(workDays));
 
         if (selectedDays.Count == 0)
-            throw new ArgumentException("En az bir calisma gunu secilmeli.", nameof(workDays));
+            throw new ArgumentException("En az bir çalışma günü seçilmeli.", nameof(workDays));
 
         // Tam gun tatil 1, yarim gun tatil 0.5 olarak verilir.
         if (publicHolidays.Values.Any(days => days != 1m && days != 0.5m))
-            throw new ArgumentException("Tatil suresi 1 veya 0.5 gun olmali.", nameof(publicHolidays));
+            throw new ArgumentException("Tatil süresi 1 veya 0.5 gün olmalı.", nameof(publicHolidays));
 
         decimal totalDays = 0;
         DateOnly currentDay = firstDay;
@@ -54,10 +54,10 @@ public static class InternshipDayCalculator
     public static bool MatchesDeclaredDays(decimal netWorkDays, decimal declaredDays)
     {
         if (netWorkDays < 0)
-            throw new ArgumentOutOfRangeException(nameof(netWorkDays), "Net staj gunu negatif olamaz.");
+            throw new ArgumentOutOfRangeException(nameof(netWorkDays), "Net staj günü negatif olamaz.");
 
         if (declaredDays < 0)
-            throw new ArgumentOutOfRangeException(nameof(declaredDays), "Belgedeki staj gunu negatif olamaz.");
+            throw new ArgumentOutOfRangeException(nameof(declaredDays), "Belgedeki staj günü negatif olamaz.");
 
         return netWorkDays == declaredDays;
     }

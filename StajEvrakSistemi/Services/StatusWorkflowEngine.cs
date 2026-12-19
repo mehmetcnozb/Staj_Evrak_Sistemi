@@ -378,7 +378,7 @@ public class StatusWorkflowEngine
         command.Parameters.AddWithValue("$id", applicationId);
         using var reader = command.ExecuteReader();
         if (!reader.Read())
-            throw new InvalidOperationException("Onay icin yuklenmis bir Ek-16 belgesi gerekli.");
+            throw new InvalidOperationException("Onay için yüklenmiş bir Ek-16 belgesi gerekli.");
 
         int documentId = reader.GetInt32(0);
         if (!reader.IsDBNull(18))
@@ -397,18 +397,18 @@ public class StatusWorkflowEngine
         if (scanned is not null)
             errors.AddRange(ApplicationDocumentValidator.Compare(details, scanned).Select(issue => issue.Message));
         if (reader.GetInt32(10) != 1 || reader.IsDBNull(11))
-            errors.Add("Son belgenin ogrenci bilgileri basvuru ve veri setiyle karsilastirilmali.");
+            errors.Add("Son belgenin öğrenci bilgileri başvuru ve veri setiyle karşılaştırılmalı.");
         if (reader.GetInt32(12) != 1 || reader.IsDBNull(13))
-            errors.Add("Son belgenin staj tarihleri ve gun bilgileri basvuruyla karsilastirilmali.");
+            errors.Add("Son belgenin staj tarihleri ve gün bilgileri başvuruyla karşılaştırılmalı.");
         if (reader.GetInt32(14) != 1 || reader.IsDBNull(15))
-            errors.Add("Son belgenin iletisim bilgileri basvuruyla karsilastirilmali.");
+            errors.Add("Son belgenin iletişim bilgileri başvuruyla karşılaştırılmalı.");
         if (reader.GetInt32(16) != 1 || reader.IsDBNull(17))
-            errors.Add("Son belgenin yariyil ve isyeri bilgileri basvuruyla karsilastirilmali.");
+            errors.Add("Son belgenin yarıyıl ve işyeri bilgileri başvuruyla karşılaştırılmalı.");
         bool? Flag(int index) => reader.IsDBNull(index) ? null : reader.GetInt32(index) == 1;
         var fields = new DocumentApprovalFields(Flag(2), Flag(3), Flag(4), Flag(5), Flag(6));
         errors.AddRange(EngineerApprovalValidator.GetDocumentApprovalErrors(fields));
         if (reader.IsDBNull(7) || reader.IsDBNull(8))
-            errors.Add("Son yuklenen belge icin yonetici incelemesi kaydedilmeli.");
+            errors.Add("Son yüklenen belge için yönetici incelemesi kaydedilmeli.");
 
         // Onay gunu yerine son belgenin gercek teslim zamani kullanilir.
         DateTime? uploadedAt = !reader.IsDBNull(9)

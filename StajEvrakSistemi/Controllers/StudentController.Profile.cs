@@ -18,18 +18,21 @@ public sealed partial class StudentController
     public IActionResult Profile([FromServices] StudentAccountService accounts, StudentProfileInput input)
     {
         var student = HttpContext.GetCurrentUser();
+        foreach (string detailError in StudentAccountService.DetailErrors(input.Department, input.Address, input.BirthDate))
+            ModelState.AddModelError(string.Empty, detailError);
         if (ModelState.IsValid)
         {
             try
             {
                 // Öğrenci numarası formdan gelse de yok sayılır; yalnızca yönetici değiştirebilir.
                 accounts.UpdateStudent(student, student.Id, input.FullName, null, input.Email, input.Phone);
+                accounts.SaveStudentDetails(student, student.Id, input.Department, input.Address, input.BirthDate);
                 TempData["ProfileNotice"] = "Bilgileriniz güncellendi.";
                 return RedirectToAction(nameof(Profile));
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)
             {
-                ModelState.AddModelError(string.Empty, error.Message);
+                ModelState.AddModelError(string.Empty, error.UserMessage());
             }
         }
 
@@ -56,7 +59,7 @@ public sealed partial class StudentController
         }
         catch (ArgumentException error)
         {
-            TempData["ProfileError"] = error.Message;
+            TempData["ProfileError"] = error.UserMessage();
         }
         return RedirectToAction(nameof(Profile));
     }

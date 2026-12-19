@@ -14,7 +14,7 @@ public static class AcademicCalendars
     public static AcademicCalendar GetForAcademicYear(string? academicYear)
     {
         if (!InternshipDateValidator.IsAcademicYearValid(academicYear))
-            throw new ArgumentException("Ogretim yili ardisik iki yildan olusmali.", nameof(academicYear));
+            throw new ArgumentException("Öğretim yılı ardışık iki yıldan oluşmalı.", nameof(academicYear));
 
         string value = academicYear!.Trim();
         return value == Current.AcademicYear ? Current : new AcademicCalendar(value);

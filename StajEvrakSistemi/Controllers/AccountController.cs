@@ -13,7 +13,7 @@ using StajEvrakSistemi.Web;
 namespace StajEvrakSistemi.Controllers;
 
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class AccountController(AuthService auth, SessionManager sessions) : Controller
+public sealed class AccountController(AuthService auth, SessionManager sessions, StudentAccountService accounts) : Controller
 {
     [HttpGet]
     public IActionResult Index() => User.Identity?.IsAuthenticated == true
@@ -34,7 +34,7 @@ public sealed class AccountController(AuthService auth, SessionManager sessions)
         {
             ModelState.AddModelError(string.Empty, result.Status == LoginStatus.LockedOut
                 ? "Hesabınız 5 hatalı giriş nedeniyle kilitlendi. Kilidin kaldırılması için staj sorumlusu öğretim görevlinize başvurun."
-                : "Giris bilgileri veya sifre hatali.");
+                : "Giriş bilgileri veya şifre hatalı.");
             return View(input);
         }
 
@@ -100,7 +100,7 @@ public sealed class AccountController(AuthService auth, SessionManager sessions)
         {
             ModelState.AddModelError(string.Empty, error is InvalidOperationException
                 ? "Bu T.C. kimlik no veya e-posta ile zaten bir kayıt var."
-                : error.Message);
+                : error.UserMessage());
             return View(input);
         }
     }
@@ -134,14 +134,17 @@ public sealed class AccountController(AuthService auth, SessionManager sessions)
 
         try
         {
-            auth.Register(new Student(input.IdentityNumber, input.StudentNumber, input.FullName, input.Email,
+            if (StudentAccountService.DetailErrors(input.Department, input.Address, input.BirthDate) is { Count: > 0 } detailErrors)
+                throw new ArgumentException(string.Join(" ", detailErrors));
+            int studentId = auth.Register(new Student(input.IdentityNumber, input.StudentNumber, input.FullName, input.Email,
                 isForeign: input.IsForeign), input.Password);
+            accounts.SaveRegistrationDetails(studentId, input.Department, input.Address, input.BirthDate);
             TempData["AccountMessage"] = "Öğrenci hesabınız oluşturuldu. Giriş yapabilirsiniz.";
             return RedirectToAction(nameof(Login));
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException)
         {
-            ModelState.AddModelError(string.Empty, error.Message);
+            ModelState.AddModelError(string.Empty, error.UserMessage());
             return View(input);
         }
     }

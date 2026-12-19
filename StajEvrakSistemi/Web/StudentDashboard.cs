@@ -17,7 +17,7 @@ public sealed record ApplicationSummary(int Total, int Uploaded, int UnderReview
 /// Basvurularim tablosunun bir satiri.
 /// </summary>
 /// <param name="Application">Basvurunun kendisi (sirket, tarihler, NetWorkDays, durum).</param>
-/// <param name="StatusText">Ekranda gosterilecek durum adi, ornek "Hatali / Eksik".</param>
+/// <param name="StatusText">Ekranda gosterilecek durum adi, ornek "Hatalı / Eksik".</param>
 /// <param name="StatusCssClass">Durum rozeti icin sinif adi: status-uploaded, status-under-review, status-faulty-or-missing, status-approved, status-completed.</param>
 /// <param name="LatestSubmissionDate">Staj baslangicindan 30 gun onceki son teslim tarihi, hesaplanabiliyorsa.</param>
 /// <param name="HasDocument">Basvuruya en az bir Ek-16 yuklenmis mi.</param>

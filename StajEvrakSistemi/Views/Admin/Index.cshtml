@@ -17,6 +17,28 @@
     }
 </header>
 
+@if (Model.Summary is { } summary)
+{
+    var tiles = new[]
+    {
+        (Stat: "all", Label: "Toplam başvuru", Count: summary.Total),
+        (Stat: "students", Label: "Öğrenci", Count: summary.Students),
+        (Stat: nameof(ApplicationStatus.Uploaded), Label: "Yüklendi", Count: summary.Uploaded),
+        (Stat: nameof(ApplicationStatus.UnderReview), Label: "İnceleniyor", Count: summary.UnderReview),
+        (Stat: nameof(ApplicationStatus.FaultyOrMissing), Label: "Hatalı / Eksik", Count: summary.NeedsCorrection),
+        (Stat: nameof(ApplicationStatus.Completed), Label: "Tamamlandı", Count: summary.Completed)
+    };
+    <dl class="panel-stats admin-stats" aria-label="Başvuru özeti">
+        @foreach (var tile in tiles)
+        {
+            <div class="panel-stat" data-stat="@tile.Stat">
+                <dt>@tile.Label</dt>
+                <dd>@tile.Count</dd>
+            </div>
+        }
+    </dl>
+}
+
 <nav class="tabs" aria-label="Yönetici paneli sekmeleri">
     <a asp-action="Index" aria-current="@(!Model.Completed ? "page" : null)">Tüm başvurular</a>
     <a asp-action="Index" asp-route-completed="true" aria-current="@(Model.Completed ? "page" : null)">Tamamlandı</a>
@@ -100,6 +122,9 @@
         </label>
         <div class="actions">
             <button type="submit">Uygula</button>
+            <a asp-action="ExportCsv" asp-route-completed="@(Model.Completed ? "true" : null)"
+               asp-route-status="@Model.Status" asp-route-q="@Model.Search" asp-route-ocr="@Model.ReadingStatus"
+               class="button secondary" download>Excel/CSV indir</a>
             @if (hasFilters)
             {
                 <a asp-action="Index" asp-route-completed="@(Model.Completed ? "true" : null)"

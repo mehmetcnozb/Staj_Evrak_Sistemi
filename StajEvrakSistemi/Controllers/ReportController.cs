@@ -37,7 +37,7 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         }
         catch (InvalidOperationException error)
         {
-            TempData["ReportError"] = error.Message;
+            TempData["ReportError"] = error.UserMessage();
         }
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -110,7 +110,7 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         }
         catch (InvalidOperationException error)
         {
-            TempData["ReportError"] = error.Message;
+            TempData["ReportError"] = error.UserMessage();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -131,7 +131,7 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         }
         catch (InvalidOperationException error)
         {
-            TempData["ReportError"] = error.Message;
+            TempData["ReportError"] = error.UserMessage();
         }
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -157,7 +157,7 @@ public sealed class ReportController(AuthService auth, InternshipService interns
             }
             catch (InvalidOperationException error)
             {
-                ModelState.AddModelError(string.Empty, error.Message);
+                ModelState.AddModelError(string.Empty, error.UserMessage());
             }
         }
 
@@ -196,7 +196,7 @@ public sealed class ReportController(AuthService auth, InternshipService interns
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException)
         {
-            TempData["ReportError"] = error.Message;
+            TempData["ReportError"] = error.UserMessage();
         }
 
         return RedirectToAction(nameof(Details), new { id });

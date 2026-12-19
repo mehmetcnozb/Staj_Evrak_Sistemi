@@ -34,7 +34,7 @@ public static class ContactDocumentValidator
                 if (string.IsNullOrWhiteSpace(document))
                     errors.Add(new(field, form, document, "Belgedeki adres eksik."));
                 else if (!FormatValidator.AreDocumentAddressesEquivalent(form, document))
-                    errors.Add(new(field, form, document, "Adres form ile belge arasinda uyusmuyor."));
+                    errors.Add(new(field, form, document, "Adres form ile belge arasında uyuşmuyor."));
                 continue;
             }
             if (field != Ek16Field.Fax)
@@ -81,8 +81,8 @@ public static class ContactDocumentValidator
         string rule = field switch
         {
             Ek16Field.Address => "adres boş olamaz",
-            Ek16Field.Phone => "telefon zorunlu ve +90 xxx xxx xx xx biciminde olmali",
-            Ek16Field.Email => "e-posta zorunlu ve gecerli bicimde olmali",
+            Ek16Field.Phone => "telefon zorunlu ve +90 xxx xxx xx xx biçiminde olmalı",
+            Ek16Field.Email => "e-posta zorunlu ve geçerli biçimde olmalı",
             _ => throw new ArgumentOutOfRangeException(nameof(field))
         };
         errors.Add(new(field, isApplication ? value : null, isApplication ? null : value, $"{source} {rule}."));
@@ -92,7 +92,7 @@ public static class ContactDocumentValidator
         string? application, string? other, string source)
     {
         if (Normalize(field, application) != Normalize(field, other))
-            errors.Add(new(field, application, other, $"{Label(field)} form ile {source} arasinda uyusmuyor."));
+            errors.Add(new(field, application, other, $"{Label(field)} form ile {source} arasında uyuşmuyor."));
     }
 
     private static string Normalize(Ek16Field field, string? value)

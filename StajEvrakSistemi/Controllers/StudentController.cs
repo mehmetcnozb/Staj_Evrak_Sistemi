@@ -47,7 +47,17 @@ public sealed partial class StudentController(
     }
 
     [HttpGet]
-    public IActionResult Create() => View("ApplicationForm", new StudentApplicationInput());
+    public IActionResult Create([FromServices] StudentAccountService accounts)
+    {
+        // Bilgilerim'deki değerler başvuru formuna önceden yazılır; öğrenci formda değiştirebilir.
+        var student = HttpContext.GetCurrentUser();
+        var profile = accounts.GetAccount(student, student.Id);
+        ViewData["Prefilled"] = profile.Department is not null || profile.Address is not null || profile.Phone is not null;
+        return View("ApplicationForm", new StudentApplicationInput
+        {
+            Department = profile.Department, Address = profile.Address, Email = profile.Email, Phone = profile.Phone
+        });
+    }
 
     [HttpPost]
     public IActionResult Create(StudentApplicationInput input)
@@ -65,7 +75,7 @@ public sealed partial class StudentController(
         }
         catch (ArgumentException exception)
         {
-            ModelState.AddModelError(string.Empty, exception.Message);
+            ModelState.AddModelError(string.Empty, exception.UserMessage());
             return View("ApplicationForm", input);
         }
     }
@@ -127,12 +137,12 @@ public sealed partial class StudentController(
         }
         catch (ArgumentException exception)
         {
-            ModelState.AddModelError(string.Empty, exception.Message);
+            ModelState.AddModelError(string.Empty, exception.UserMessage());
             return View("ApplicationForm", input);
         }
         catch (InvalidOperationException exception)
         {
-            TempData["StudentError"] = exception.Message;
+            TempData["StudentError"] = exception.UserMessage();
             return RedirectToAction(nameof(Details), new { id });
         }
     }

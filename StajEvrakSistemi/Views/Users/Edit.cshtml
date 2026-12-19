@@ -34,6 +34,21 @@
             <input asp-for="Phone" type="tel" placeholder="+90 555 123 45 67" autocomplete="off" />
             <span asp-validation-for="Phone"></span>
         </div>
+        <div>
+            <label asp-for="Department"></label>
+            <input asp-for="Department" />
+            <span asp-validation-for="Department"></span>
+        </div>
+        <div>
+            <label asp-for="BirthDate"></label>
+            <input asp-for="BirthDate" type="date" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="BirthDate"></span>
+        </div>
+        <div>
+            <label asp-for="Address"></label>
+            <textarea asp-for="Address" rows="3" autocomplete="street-address"></textarea>
+            <span asp-validation-for="Address"></span>
+        </div>
     </div>
     <p><small>Ad soyad veya öğrenci numarası değişirse tamamlanmamış başvuruların Ek-16 kontrolü sıfırlanır; belge yeniden incelenmelidir.</small></p>
     <div class="actions"><button type="submit">Bilgileri kaydet</button></div>

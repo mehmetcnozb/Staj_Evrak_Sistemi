@@ -59,7 +59,7 @@ public class ScannedDocumentComparisonResult
     public bool IsMatched => Discrepancies.Count == 0;
 
     public string GetSummary() => IsMatched
-        ? $"Basvuru #{ApplicationId}: kontrol edilen belge alanlari form ile uyusuyor."
-        : $"Basvuru #{ApplicationId}: belge bilgilerinde {Discrepancies.Count} uyusmazlik - " +
+        ? $"Başvuru #{ApplicationId}: kontrol edilen belge alanları form ile uyuşuyor."
+        : $"Başvuru #{ApplicationId}: belge bilgilerinde {Discrepancies.Count} uyuşmazlık - " +
           string.Join(" | ", Discrepancies.Select(d => d.Message));
 }

@@ -17,9 +17,9 @@ public static class InternshipDateValidator
     public static IReadOnlyList<string> GetDocumentDeliveryErrors(DateTime? uploadedAtUtc, DateTime internshipStartDate)
     {
         if (!uploadedAtUtc.HasValue)
-            return new[] { "Belgenin kayitli teslim tarihi bulunamadi veya okunamadi." };
+            return new[] { "Belgenin kayıtlı teslim tarihi bulunamadı veya okunamadı." };
         if (internshipStartDate == default)
-            return new[] { "Staj baslangic tarihi girilmeli." };
+            return new[] { "Staj başlangıç tarihi girilmeli." };
 
         return GetLeadTimeErrors(ToTurkeyDate(uploadedAtUtc.Value), internshipStartDate);
     }
@@ -33,28 +33,28 @@ public static class InternshipDateValidator
         var errors = new List<string>();
 
         if (!IsAcademicYearValid(application.AcademicYear))
-            errors.Add("Ogretim yili 2026-2027 gibi ardisik iki yildan olusmali.");
+            errors.Add("Öğretim yılı 2026-2027 gibi ardışık iki yıldan oluşmalı.");
         else if (!MatchesAcademicCalendar(application.AcademicYear, calendar))
-            errors.Add($"Bu ogretim yili icin akademik takvim tanimli degil. Desteklenen yil: {calendar.AcademicYear}.");
+            errors.Add($"Bu öğretim yılı için akademik takvim tanımlı değil. Desteklenen yıl: {calendar.AcademicYear}.");
 
         if (NormalizeSemester(application.Semester) is null)
-            errors.Add("Teslim edilen yariyil bilgisi girilmeli.");
+            errors.Add("Teslim edilen yarıyıl bilgisi girilmeli.");
 
         if (application.StartDate == default || application.EndDate == default)
         {
-            errors.Add("Staj baslangic ve bitis tarihleri girilmeli.");
+            errors.Add("Staj başlangıç ve bitiş tarihleri girilmeli.");
             return errors;
         }
         if (application.EndDate.Date < application.StartDate.Date)
         {
-            errors.Add("Staj bitisi baslangictan once olamaz.");
+            errors.Add("Staj bitişi başlangıçtan önce olamaz.");
             return errors;
         }
 
         if (MatchesAcademicCalendar(application.AcademicYear, calendar)
             && !IsWithinAcademicYear(application.StartDate, application.EndDate, calendar))
             errors.Add($"Staj tarihleri {calendar.AcademicYearStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
-                + $" ile {calendar.AcademicYearEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} arasinda olmali.");
+                + $" ile {calendar.AcademicYearEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} arasında olmalı.");
 
         return errors;
     }
@@ -84,7 +84,7 @@ public static class InternshipDateValidator
         if (IsSubmissionOnTime(submissionDate, internshipStartDate))
             return Array.Empty<string>();
 
-        string message = $"Teslim staj baslangicindan en az {MinimumLeadDays} takvim gunu once yapilmali.";
+        string message = $"Teslim staj başlangıcından en az {MinimumLeadDays} takvim günü önce yapılmalı.";
         if (GetLatestSubmissionDate(internshipStartDate) is DateTime deadline)
             message += $" Son teslim tarihi: {deadline.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.";
         return new[] { message };

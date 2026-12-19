@@ -51,7 +51,7 @@ public sealed partial class StudentController
         }
         catch (InvalidOperationException exception)
         {
-            ModelState.AddModelError(nameof(file), exception.Message);
+            ModelState.AddModelError(nameof(file), exception.UserMessage());
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

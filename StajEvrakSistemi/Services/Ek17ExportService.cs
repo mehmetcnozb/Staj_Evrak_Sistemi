@@ -31,7 +31,7 @@ public sealed class Ek17ExportService(DatabaseManager database)
         command.CommandText = $"""
             SELECT u.FullName, u.IdentityNumber, u.IsForeign, i.Department, i.AcademicYear, i.Semester,
                    i.StartDate, i.EndDate, i.NetWorkDays, i.CompanyName,
-                   r.Nationality, r.BirthDate, r.HealthAidStatus, d.VerifiedFieldsJson
+                   r.Nationality, r.BirthDate, r.HealthAidStatus, d.VerifiedFieldsJson, u.BirthDate
             FROM Internships i
             JOIN Users u ON u.Id = i.StudentId AND u.Role = 'Student'
             LEFT JOIN OfficialStudentRecords r ON r.StudentNumber = u.StudentNumber
@@ -51,7 +51,7 @@ public sealed class Ek17ExportService(DatabaseManager database)
                 string? Text(int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
                 var verified = Text(13) is { } json ? JsonSerializer.Deserialize<ScannedDocumentFields>(json) : null;
                 entries.Add(new Ek17Entry(reader.GetString(0), reader.GetString(1), reader.GetBoolean(2) ? Text(10) : null,
-                    verified?.BirthDate ?? ReadBirthDate(Text(11)),
+                    verified?.BirthDate ?? ReadBirthDate(Text(11)) ?? ReadBirthDate(Text(14)),
                     HealthAidCode(verified?.HealthAidStatus) ?? HealthAidCode(Text(12)),
                     Text(3), reader.GetString(4), Text(5), ReadDate(reader.GetString(6)), ReadDate(reader.GetString(7)),
                     reader.GetDecimal(8), reader.GetString(9), verified?.Abroad));

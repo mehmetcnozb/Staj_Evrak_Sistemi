@@ -49,11 +49,14 @@ public sealed class UsersController(StudentAccountService accounts) : Controller
     public IActionResult Edit(int id, StudentProfileInput input)
     {
         var admin = HttpContext.GetCurrentUser();
+        foreach (string detailError in StudentAccountService.DetailErrors(input.Department, input.Address, input.BirthDate))
+            ModelState.AddModelError(string.Empty, detailError);
         if (ModelState.IsValid)
         {
             try
             {
                 accounts.UpdateStudent(admin, id, input.FullName, input.StudentNumber, input.Email, input.Phone);
+                accounts.SaveStudentDetails(admin, id, input.Department, input.Address, input.BirthDate);
                 TempData["UsersNotice"] = $"{input.FullName.Trim()} bilgileri güncellendi.";
                 return RedirectToAction(nameof(Index));
             }
@@ -63,7 +66,7 @@ public sealed class UsersController(StudentAccountService accounts) : Controller
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)
             {
-                ModelState.AddModelError(string.Empty, error.Message);
+                ModelState.AddModelError(string.Empty, error.UserMessage());
             }
         }
 

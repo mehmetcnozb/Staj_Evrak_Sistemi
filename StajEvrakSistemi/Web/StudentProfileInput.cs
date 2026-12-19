@@ -26,6 +26,18 @@ public sealed class StudentProfileInput
     [Display(Name = "Telefon")]
     public string? Phone { get; set; }
 
+    [Display(Name = "Bölüm")]
+    [StringLength(120)]
+    public string? Department { get; set; }
+
+    [Display(Name = "İkametgâh adresi")]
+    [StringLength(500)]
+    public string? Address { get; set; }
+
+    [Display(Name = "Doğum tarihi")]
+    [DataType(DataType.Date)]
+    public DateTime? BirthDate { get; set; }
+
     // Görüntüleme için; formdan değiştirilemez.
     public string IdentityNumber { get; set; } = "";
     public int FailedLoginAttempts { get; set; }
@@ -34,7 +46,8 @@ public sealed class StudentProfileInput
     internal static StudentProfileInput From(UserAccountRow row) => new()
     {
         Id = row.Id, FullName = row.FullName, StudentNumber = row.StudentNumber, Email = row.Email,
-        Phone = row.Phone, IdentityNumber = row.IdentityNumber, FailedLoginAttempts = row.FailedLoginAttempts
+        Phone = row.Phone, IdentityNumber = row.IdentityNumber, FailedLoginAttempts = row.FailedLoginAttempts,
+        Department = row.Department, Address = row.Address, BirthDate = row.BirthDate
     };
 }
 

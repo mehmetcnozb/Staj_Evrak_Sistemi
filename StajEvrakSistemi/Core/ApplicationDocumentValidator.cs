@@ -12,9 +12,9 @@ public static class ApplicationDocumentValidator
         ArgumentNullException.ThrowIfNull(application);
         var errors = new List<Ek16Discrepancy>();
         if (InternshipDateValidator.NormalizeSemester(application.Semester) is null)
-            errors.Add(new(Ek16Field.Semester, application.Semester, null, "Basvurunun yariyil bilgisi bulunmali."));
+            errors.Add(new(Ek16Field.Semester, application.Semester, null, "Başvurunun yarıyıl bilgisi bulunmalı."));
         if (string.IsNullOrWhiteSpace(application.CompanyName))
-            errors.Add(new(Ek16Field.CompanyName, application.CompanyName, null, "Basvuruda isyeri adi bulunmali."));
+            errors.Add(new(Ek16Field.CompanyName, application.CompanyName, null, "Başvuruda işyeri adı bulunmalı."));
         foreach (string error in EngineerApprovalValidator.GetEngineerErrors(application))
             errors.Add(new(Ek16Field.EngineerCount, Number(application.EngineerCount), null, error));
         return errors;
@@ -28,14 +28,14 @@ public static class ApplicationDocumentValidator
         string? documentSemester = InternshipDateValidator.NormalizeSemester(scanned.Semester);
         // Resmi Ek-16 yalnızca öğretim yılı içerebilir; ayrı yarıyıl kutusu zorunlu değildir.
         if (documentSemester is not null && formSemester is not null && !string.Equals(formSemester, documentSemester, StringComparison.OrdinalIgnoreCase))
-            errors.Add(new(Ek16Field.Semester, formSemester, documentSemester, "Form ve belgedeki yariyil uyusmuyor."));
+            errors.Add(new(Ek16Field.Semester, formSemester, documentSemester, "Form ve belgedeki yarıyıl uyuşmuyor."));
 
         if (string.IsNullOrWhiteSpace(scanned.CompanyName))
-            errors.Add(new(Ek16Field.CompanyName, application.CompanyName, null, "Isyeri adi belgeden okunamadi."));
+            errors.Add(new(Ek16Field.CompanyName, application.CompanyName, null, "İşyeri adı belgeden okunamadı."));
         else if (!string.IsNullOrWhiteSpace(application.CompanyName)
             && NormalizeName(application.CompanyName) != NormalizeName(scanned.CompanyName))
             errors.Add(new(Ek16Field.CompanyName, application.CompanyName, scanned.CompanyName,
-                "Form ve belgedeki isyeri adi uyusmuyor."));
+                "Form ve belgedeki işyeri adı uyuşmuyor."));
 
         if (scanned.EngineerCount is not int count)
             errors.Add(new(Ek16Field.EngineerCount, Number(application.EngineerCount), null,

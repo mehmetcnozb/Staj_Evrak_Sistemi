@@ -194,10 +194,10 @@ public class DocumentService
     public IReadOnlyList<string> RecordApprovalFields(User admin, int documentId, DocumentApprovalFields fields)
     {
         if (admin is null)
-            throw new LoginRequiredException("Belge inceleme sonucu icin giris yapmalisiniz.");
+            throw new LoginRequiredException("Belge inceleme sonucu için giriş yapmalısınız.");
         ArgumentNullException.ThrowIfNull(fields);
         if (admin.Role != UserRole.Admin || !admin.HasPermission(Permission.ReviewDocument))
-            throw new ForbiddenAccessException("Belge inceleme sonucunu yalnizca yonetici kaydedebilir.");
+            throw new ForbiddenAccessException("Belge inceleme sonucunu yalnızca yönetici kaydedebilir.");
 
         using var connection = _database.GetConnection();
         using var transaction = connection.BeginTransaction();
@@ -213,9 +213,9 @@ public class DocumentService
         latest.Parameters.AddWithValue("$id", documentId);
         object? latestId = latest.ExecuteScalar();
         if (latestId is null or DBNull)
-            throw new KeyNotFoundException("Incelenecek Ek-16 belgesi bulunamadi.");
+            throw new KeyNotFoundException("Incelenecek Ek-16 belgesi bulunamadı.");
         if (Convert.ToInt32(latestId, CultureInfo.InvariantCulture) != documentId)
-            throw new InvalidOperationException("Inceleme sonucu son yuklenen Ek-16 belgesine ait olmali.");
+            throw new InvalidOperationException("Inceleme sonucu son yüklenen Ek-16 belgesine ait olmalı.");
 
         var errors = EngineerApprovalValidator.GetDocumentApprovalErrors(fields);
         string? rejectionReason = errors.Count == 0 ? null : string.Join(" ", errors);

@@ -39,9 +39,24 @@
             <input asp-for="Phone" type="tel" autocomplete="tel" placeholder="+90 555 123 45 67" />
             <span asp-validation-for="Phone"></span>
         </div>
+        <div>
+            <label asp-for="Department"></label>
+            <input asp-for="Department" />
+            <span asp-validation-for="Department"></span>
+        </div>
+        <div>
+            <label asp-for="BirthDate"></label>
+            <input asp-for="BirthDate" type="date" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="BirthDate"></span>
+        </div>
+        <div>
+            <label asp-for="Address"></label>
+            <textarea asp-for="Address" rows="3" autocomplete="street-address"></textarea>
+            <span asp-validation-for="Address"></span>
+        </div>
     </div>
     <p><small>E-posta adresiniz giriş için de kullanılır. Ad soyadınızı değiştirirseniz Ek-16 belgeniz yeniden incelenir.
-        Başvurudaki iletişim bilgileri ayrıdır; onları başvuruyu düzenleyerek değiştirin.</small></p>
+        Yeni staj başvurusu açtığınızda bölüm, adres, e-posta ve telefon bu bilgilerden doldurulur. Kayıtlı bir başvurudaki bilgileri değiştirmek için başvuruyu düzenleyin.</small></p>
     <div class="actions"><button type="submit">Bilgileri kaydet</button></div>
 </form>
 

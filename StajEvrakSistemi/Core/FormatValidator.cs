@@ -96,13 +96,13 @@ public static class FormatValidator
         var errors = new List<string>();
 
         if (string.IsNullOrWhiteSpace(application.CompanyName))
-            errors.Add("Isyeri adi bos olamaz.");
+            errors.Add("İşyeri adı boş olamaz.");
         if (!IsValidAddress(application.Address))
             errors.Add("İkametgâh adresini yazın.");
         if (!IsValidTurkishPhone(application.Phone))
-            errors.Add("Telefon zorunlu ve +90 xxx xxx xx xx biciminde olmali.");
+            errors.Add("Telefon zorunlu ve +90 xxx xxx xx xx biçiminde olmalı.");
         if (!IsValidEmail(application.Email))
-            errors.Add("Gecerli bir e-posta adresi zorunlu.");
+            errors.Add("Geçerli bir e-posta adresi zorunlu.");
 
         return errors;
     }

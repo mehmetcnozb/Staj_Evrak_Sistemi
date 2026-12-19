@@ -13,7 +13,7 @@ public static class EngineerApprovalValidator
 
         if (application.EngineerCount < 1)
         {
-            errors.Add("Isyerinde en az bir muhendis bulunmali.");
+            errors.Add("İşyerinde en az bir mühendis bulunmalı.");
             return errors;
         }
 
@@ -26,7 +26,7 @@ public static class EngineerApprovalValidator
         ArgumentNullException.ThrowIfNull(application);
         if (ShouldAskGraduationDepartment(application.EngineerCount)
             && string.IsNullOrWhiteSpace(application.EngineerGraduationDepartment))
-            return new[] { "Muhendis sayisi 5'in altinda. Muhendisin mezun oldugu bolumu belirtiniz." };
+            return new[] { "Mühendis sayısı 5'in altında. Mühendisin mezun olduğu bölümü belirtiniz." };
         return Array.Empty<string>();
     }
 

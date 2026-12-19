@@ -39,15 +39,15 @@ public class AuthService
         ArgumentNullException.ThrowIfNull(user);
 
         if (string.IsNullOrEmpty(password))
-            throw new ArgumentException("Sifre bos olamaz.", nameof(password));
+            throw new ArgumentException("Şifre boş olamaz.", nameof(password));
 
         using var connection = _database.GetConnection();
         EnsureCanRegister(connection, user, createdBy);
 
         if (!IdentityNumberValidator.IsValidForNationality(user.IdentityNumber, user.IsForeign, validateChecksum: true))
             throw new ArgumentException(user.IsForeign
-                ? "Yabanci kimlik numarasi 11 rakamdan olusmali ve 99 ile baslamali."
-                : "T.C. kimlik numarasinin bicimi veya kontrol haneleri gecersiz.", nameof(user));
+                ? "Yabancı kimlik numarası 11 rakamdan oluşmalı ve 99 ile başlamalı."
+                : "T.C. kimlik numarasının biçimi veya kontrol haneleri geçersiz.", nameof(user));
 
         string passwordHash = PasswordHasher.HashPassword(password);
         user.SetPasswordHash(passwordHash);

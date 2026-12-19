@@ -15,6 +15,10 @@
 <h1>@title</h1>
 <form asp-action="@action" asp-route-id="@Model.Id" method="post" class="card">
     <div asp-validation-summary="ModelOnly" role="alert"></div>
+    @if (ViewData["Prefilled"] is true)
+    {
+        <p class="notice" role="status">Bölüm, adres, e-posta ve telefon <a asp-action="Profile">Bilgilerim</a> sayfasından dolduruldu. Yanlışsa burada değiştirebilirsiniz; bu değişiklik yalnızca bu başvuruya kaydedilir.</p>
+    }
 
     <div class="form-grid">
         <div>

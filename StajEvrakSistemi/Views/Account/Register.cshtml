@@ -20,7 +20,7 @@
         <div>
             <label asp-for="StudentNumber"></label>
             <input asp-for="StudentNumber" spellcheck="false" aria-describedby="student-number-help student-number-error" required />
-            <small id="student-number-help">Okul numaranizi girin.</small>
+            <small id="student-number-help">Okul numaranızı girin.</small>
             <span asp-validation-for="StudentNumber" id="student-number-error"></span>
         </div>
         <label class="full-width inline-control"><input asp-for="IsForeign" /> @Html.DisplayNameFor(m => m.IsForeign)</label>
@@ -28,6 +28,21 @@
             @Html.DisplayNameFor(m => m.Email)
             <input asp-for="Email" autocomplete="email" required />
             <span asp-validation-for="Email"></span>
+        </label>
+        <label class="full-width">
+            @Html.DisplayNameFor(m => m.Department)
+            <input asp-for="Department" placeholder="Bilgisayar Mühendisliği" required />
+            <span asp-validation-for="Department"></span>
+        </label>
+        <div>
+            <label asp-for="BirthDate"></label>
+            <input asp-for="BirthDate" type="date" asp-format="{0:yyyy-MM-dd}" required />
+            <span asp-validation-for="BirthDate"></span>
+        </div>
+        <label class="full-width">
+            @Html.DisplayNameFor(m => m.Address)
+            <textarea asp-for="Address" rows="2" autocomplete="street-address" required></textarea>
+            <span asp-validation-for="Address"></span>
         </label>
         <div class="full-width">
             <label asp-for="Password"></label>

@@ -12,7 +12,12 @@ public sealed record AdminDashboard(
     string? Search,
     Ek16ReadingStatus? ReadingStatus,
     DatasetImportResult? ImportResult,
-    string? ImportError);
+    string? ImportError,
+    AdminSummary? Summary = null);
+
+/// <summary>Yönetici panelinin üstündeki özet sayılar (filtrelerden bağımsız, tüm başvurular).</summary>
+public sealed record AdminSummary(int Total, int Students, int Uploaded, int UnderReview, int NeedsCorrection,
+    int Approved, int Completed);
 
 public sealed record AdminApplicationRow(InternshipApplication Application, ApplicationStudent? Student, Ek16ReadingStatus ReadingStatus)
 {

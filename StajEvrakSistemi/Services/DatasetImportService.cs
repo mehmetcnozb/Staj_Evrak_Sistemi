@@ -201,7 +201,7 @@ public class DatasetImportService
         if (!file.Exists)
             throw new FileNotFoundException("Veri seti dosyası bulunamadı.", filePath);
         if (file.Length == 0)
-            throw new InvalidDataException("Veri seti dosyasi bos olamaz.");
+            throw new InvalidDataException("Veri seti dosyası boş olamaz.");
 
         return file.Extension.ToLowerInvariant() switch
         {
@@ -355,11 +355,11 @@ public class DatasetImportService
         try
         {
             if (!FormatValidator.IsValidStudentNumber(Get(Field.StudentNumber)))
-                throw new ArgumentException("Ogrenci numarasi bos olamaz.");
+                throw new ArgumentException("Öğrenci numarası boş olamaz.");
             if (!string.IsNullOrWhiteSpace(Get(Field.Email)) && !FormatValidator.IsValidEmail(Get(Field.Email)))
-                throw new ArgumentException("Veri setindeki e-posta bicimi gecersiz.");
+                throw new ArgumentException("Veri setindeki e-posta biçimi geçersiz.");
             if (!string.IsNullOrWhiteSpace(Get(Field.Phone)) && !FormatValidator.IsValidTurkishPhone(Get(Field.Phone)))
-                throw new ArgumentException("Veri setindeki telefon +90 xxx xxx xx xx biciminde olmali.");
+                throw new ArgumentException("Veri setindeki telefon +90 xxx xxx xx xx biçiminde olmalı.");
 
             var record = new OfficialStudentRecord(
                 Get(Field.StudentNumber)!,
@@ -377,7 +377,7 @@ public class DatasetImportService
 
             // Yeni aktarilan T.C. kayitlarinda kontrol haneleri de denetlenir.
             if (!IdentityNumberValidator.IsValidForNationality(record.IdentityNumber, record.IsForeign, validateChecksum: true))
-                throw new ArgumentException("T.C. kimlik numarasinin 10. veya 11. kontrol hanesi gecersiz.", nameof(values));
+                throw new ArgumentException("T.C. kimlik numarasının 10. veya 11. kontrol hanesi geçersiz.", nameof(values));
 
             records.Add(record);
         }

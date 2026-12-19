@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using StajEvrakSistemi.Core;
 using StajEvrakSistemi.Data;
@@ -7,7 +8,8 @@ namespace StajEvrakSistemi.Services;
 
 /// <summary>Yönetici listesinde bir kullanıcı hesabı.</summary>
 public sealed record UserAccountRow(int Id, UserRole Role, string FullName, string? StudentNumber,
-    string IdentityNumber, string Email, string? Phone, int FailedLoginAttempts)
+    string IdentityNumber, string Email, string? Phone, int FailedLoginAttempts,
+    string? Department = null, string? Address = null, DateTime? BirthDate = null)
 {
     public bool IsLocked => FailedLoginAttempts >= AuthService.MaxFailedAttempts;
 }
@@ -25,16 +27,15 @@ public sealed class StudentAccountService(DatabaseManager database)
         UserGuard.EnsureUserInDatabase(connection, null, admin);
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, Role, FullName, StudentNumber, IdentityNumber, Email, Phone, FailedLoginAttempts
+            SELECT Id, Role, FullName, StudentNumber, IdentityNumber, Email, Phone, FailedLoginAttempts,
+                   Department, Address, BirthDate
             FROM Users ORDER BY CASE WHEN FailedLoginAttempts >= $max THEN 0 ELSE 1 END, Role DESC, FullName;
             """;
         command.Parameters.AddWithValue("$max", AuthService.MaxFailedAttempts);
         var rows = new List<UserAccountRow>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
-            rows.Add(new(reader.GetInt32(0), Enum.Parse<UserRole>(reader.GetString(1)), reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetString(4), reader.GetString(5),
-                reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt32(7)));
+            rows.Add(Map(reader));
         return rows;
     }
 
@@ -46,17 +47,73 @@ public sealed class StudentAccountService(DatabaseManager database)
         UserGuard.EnsureUserInDatabase(connection, null, actor);
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, Role, FullName, StudentNumber, IdentityNumber, Email, Phone, FailedLoginAttempts
+            SELECT Id, Role, FullName, StudentNumber, IdentityNumber, Email, Phone, FailedLoginAttempts,
+                   Department, Address, BirthDate
             FROM Users WHERE Id = $id;
             """;
         command.Parameters.AddWithValue("$id", userId);
         using var reader = command.ExecuteReader();
         if (!reader.Read())
             throw new KeyNotFoundException("Kullanıcı bulunamadı.");
-        return new(reader.GetInt32(0), Enum.Parse<UserRole>(reader.GetString(1)), reader.GetString(2),
-            reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetString(4), reader.GetString(5),
-            reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt32(7));
+        return Map(reader);
     }
+
+    private static UserAccountRow Map(SqliteDataReader reader) => new(reader.GetInt32(0),
+        Enum.Parse<UserRole>(reader.GetString(1)), reader.GetString(2),
+        reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetString(4), reader.GetString(5),
+        reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt32(7),
+        reader.IsDBNull(8) ? null : reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetString(9),
+        reader.IsDBNull(10) ? null : DateTime.ParseExact(reader.GetString(10), "yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// Öğrencinin başvuru formunu dolduran kişisel bilgileri: bölüm, ikametgâh adresi, doğum tarihi.
+    /// Kayıt sırasında ve Bilgilerim sayfasından kaydedilir.
+    /// </summary>
+    public void SaveStudentDetails(User actor, int studentId, string? department, string? address, DateTime? birthDate)
+    {
+        bool isAdmin = actor.Role == UserRole.Admin && actor.HasPermission(Permission.ManageUsers);
+        if (!isAdmin && actor.Id != studentId)
+            throw new ForbiddenAccessException("403 Yetkisiz Erişim: Yalnızca kendi bilgilerinizi güncelleyebilirsiniz.");
+        SaveDetails(studentId, department, address, birthDate);
+    }
+
+    /// <summary>Yeni açılan öğrenci hesabına kayıt formundaki ek bilgileri yazar.</summary>
+    internal void SaveRegistrationDetails(int studentId, string? department, string? address, DateTime? birthDate) =>
+        SaveDetails(studentId, department, address, birthDate);
+
+    private void SaveDetails(int studentId, string? department, string? address, DateTime? birthDate)
+    {
+        var errors = DetailErrors(department, address, birthDate);
+        if (errors.Count > 0)
+            throw new ArgumentException(string.Join(" ", errors));
+        using var connection = database.GetConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE Users SET Department = $department, Address = $address, BirthDate = $birth
+            WHERE Id = $id AND Role = 'Student';
+            """;
+        command.Parameters.AddWithValue("$department", Clean(department) ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("$address", Clean(address) ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("$birth", birthDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("$id", studentId);
+        if (command.ExecuteNonQuery() == 0)
+            throw new KeyNotFoundException("Öğrenci bulunamadı.");
+    }
+
+    /// <summary>Bölüm, adres ve doğum tarihi kuralları (boş bırakılabilir; girilirse denetlenir).</summary>
+    public static IReadOnlyList<string> DetailErrors(string? department, string? address, DateTime? birthDate)
+    {
+        var errors = new List<string>();
+        if (Clean(department)?.Length > 120)
+            errors.Add("Bölüm adı en fazla 120 karakter olabilir.");
+        if (Clean(address)?.Length > 500)
+            errors.Add("Adres en fazla 500 karakter olabilir.");
+        if (birthDate is { } date && (date.Date >= DateTime.Today || date.Year < 1900))
+            errors.Add("Doğum tarihi geçerli bir geçmiş tarih olmalı.");
+        return errors;
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>Beş hatalı girişte kilitlenen hesabın deneme sayacını sıfırlar. Şifre değişmez.</summary>
     public void Unlock(User admin, int userId)

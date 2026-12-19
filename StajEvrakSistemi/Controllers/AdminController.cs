@@ -109,7 +109,7 @@ public sealed class AdminController(
         }
         catch (InvalidDataException exception)
         {
-            return Dashboard(error: exception.Message);
+            return Dashboard(error: exception.UserMessage());
         }
         catch (JsonException)
         {
@@ -135,13 +135,66 @@ public sealed class AdminController(
         }
     }
 
+    /// <summary>
+    /// Ekrandaki listeyi (aynı sekme ve filtrelerle) Excel'in doğrudan açtığı CSV olarak indirir.
+    /// Türkçe Excel için noktalı virgül ayırıcı ve UTF-8 BOM kullanılır.
+    /// </summary>
+    [HttpGet]
+    public IActionResult ExportCsv(bool completed = false, ApplicationStatus? status = null, string? q = null,
+        Ek16ReadingStatus? ocr = null)
+    {
+        q = q?.Trim();
+        if (!ModelState.IsValid || q?.Length > SearchMaxLength || (status.HasValue && !Enum.IsDefined(status.Value))
+            || (ocr.HasValue && !Enum.IsDefined(ocr.Value)))
+            return BadRequest();
+
+        var turkish = CultureInfo.GetCultureInfo("tr-TR");
+        var rows = BuildRows(completed, completed ? null : status, string.IsNullOrEmpty(q) ? null : q, ocr).Rows;
+        var csv = new System.Text.StringBuilder();
+        void Line(params string?[] cells) => csv.AppendJoin(';', cells.Select(Cell)).Append("\r\n");
+        Line("Başvuru no", "Öğrenci", "Öğrenci no", "Bölüm", "İşyeri", "Öğretim yılı", "Yarıyıl", "Staj başlangıcı",
+            "Staj bitişi", "Net staj günü", "Durum", "OCR sonucu", "E-posta", "Telefon");
+        foreach (var row in rows)
+        {
+            var a = row.Application;
+            Line(a.Id.ToString(CultureInfo.InvariantCulture), row.StudentName, row.StudentNumber, a.Department, a.CompanyName,
+                a.AcademicYear, a.Semester, a.StartDate.ToString("dd.MM.yyyy", turkish), a.EndDate.ToString("dd.MM.yyyy", turkish),
+                a.NetWorkDays.ToString("0.##", turkish), StatusWorkflowEngine.GetDisplayName(a.Status),
+                row.ReadingStatus.GetDisplayName(), a.Email, a.Phone);
+        }
+        byte[] bytes = [.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(csv.ToString())];
+        string name = $"staj-basvurulari{(completed ? "-tamamlanan" : "")}-{DateTime.Now:yyyyMMdd}.csv";
+        return File(bytes, "text/csv; charset=utf-8", name);
+    }
+
+    // Excel'de "=", "+", "-", "@" ile başlayan hücre formül olarak çalışmasın diye başına ' eklenir.
+    private static string Cell(string? value)
+    {
+        string text = value ?? "";
+        if (text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            text = "'" + text;
+        return text.IndexOfAny([';', '"', '\n', '\r']) >= 0 ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
+    }
+
     private ViewResult Dashboard(bool completed = false, ApplicationStatus? status = null, string? search = null,
         Ek16ReadingStatus? ocr = null, DatasetImportResult? result = null, string? error = null)
     {
+        var (applicationRows, reviewQueue, summary) = BuildRows(completed, status, search, ocr);
+        return View("Index", new AdminDashboard(applicationRows, reviewQueue, completed, status, search, ocr, result, error, summary));
+    }
+
+    private (List<AdminApplicationRow> Rows, List<AdminApplicationRow> ReviewQueue, AdminSummary Summary) BuildRows(
+        bool completed, ApplicationStatus? status, string? search, Ek16ReadingStatus? ocr)
+    {
         var admin = HttpContext.GetCurrentUser();
+        var all = internships.GetApplications(admin, null);
+        var summary = new AdminSummary(all.Count, all.Select(a => a.StudentId).Distinct().Count(),
+            all.Count(a => a.Status == ApplicationStatus.Uploaded), all.Count(a => a.Status == ApplicationStatus.UnderReview),
+            all.Count(a => a.Status == ApplicationStatus.FaultyOrMissing), all.Count(a => a.Status == ApplicationStatus.Approved),
+            all.Count(a => a.Status == ApplicationStatus.Completed));
         var applications = completed
             ? internships.GetCompletedApplications(admin)
-            : internships.GetApplications(admin, status);
+            : status is null ? all : internships.GetApplications(admin, status);
         IReadOnlyList<InternshipApplication> underReview = completed ? [] : status == ApplicationStatus.UnderReview
             ? applications
             : internships.GetApplications(admin, ApplicationStatus.UnderReview);
@@ -160,7 +213,7 @@ public sealed class AdminController(
             .OrderByDescending(row => row.Application.Id)
             .ToList();
         var reviewQueue = underReview.Select(CreateRow).ToList();
-        return View("Index", new AdminDashboard(applicationRows, reviewQueue, completed, status, search, ocr, result, error));
+        return (applicationRows, reviewQueue, summary);
     }
 
     private static bool MatchesSearch(AdminApplicationRow row, string search) =>

@@ -95,6 +95,21 @@ public sealed class StudentRegistrationInput
     [StringLength(254)]
     public string Email { get; set; } = "";
 
+    [Display(Name = "Bölüm")]
+    [Required(ErrorMessage = "Okuduğunuz bölümü girin.")]
+    [StringLength(120)]
+    public string Department { get; set; } = "";
+
+    [Display(Name = "İkametgâh adresi")]
+    [Required(ErrorMessage = "İkametgâh adresinizi girin.")]
+    [StringLength(500)]
+    public string Address { get; set; } = "";
+
+    [Display(Name = "Doğum tarihi")]
+    [DataType(DataType.Date)]
+    [Required(ErrorMessage = "Doğum tarihinizi girin.")]
+    public DateTime? BirthDate { get; set; }
+
     [Display(Name = "Şifre")]
     [DataType(DataType.Password)]
     [Required(ErrorMessage = "Bir şifre girin.")]

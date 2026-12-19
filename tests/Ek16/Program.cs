@@ -69,7 +69,7 @@ VerifyRejection(unstamped, "İşveren kaşesi eksik.");
 
 var wrongDate = await UploadWord(original);
 Check(wrongDate.Fields.EndDate == new DateTime(2026, 7, 31), "Örneğin bitiş tarihi okunamadı.");
-VerifyRejection(wrongDate, "Staj bitisi form ve belgede uyusmuyor.");
+VerifyRejection(wrongDate, "Staj bitişi form ve belgede uyuşmuyor.");
 
 var phoneIssue = new Ek16FieldReading(nameof(ScannedDocumentFields.Phone), "Telefon", null, 0,
     OcrFieldStatus.Unreadable, 0, null);
