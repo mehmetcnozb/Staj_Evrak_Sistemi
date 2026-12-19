@@ -80,8 +80,16 @@ public sealed class Ek16OcrReader
                         + "Belgeyi en az 150 dpi ile tarayın veya daha yakından, net bir fotoğraf çekin.";
                     continue;
                 }
-                var ocr = await _engine.RecognizeAsync(page.ToOcrImage(), cancellationToken);
+                var ocr = await _engine.RecognizeAsync(page.ToOcrImage(original: !_engine.NeedsPreprocessedImage), cancellationToken);
                 var layout = new PageLayout(ocr);
+                // Telefon fotoğrafında koyu zemin, gölge ve poşet parlaması motorun kendi eşiklemesini bozar;
+                // gri görüntüde form etiketleri bulunamazsa yerel eşikli siyah-beyaz görüntü denenir.
+                if (layout.Labels.Count < MinLabelsForGray)
+                {
+                    var retry = new PageLayout(await _engine.RecognizeAsync(page.ToOcrImage(binary: true), cancellationToken));
+                    if (retry.Labels.Count > layout.Labels.Count)
+                        layout = retry;
+                }
                 foreach (var reading in ReadFields(page, layout, index))
                     if (!fields.TryGetValue(reading.Field, out var known) || Rank(reading) > Rank(known))
                         fields[reading.Field] = reading;
@@ -107,6 +115,8 @@ public sealed class Ek16OcrReader
                 page.Dispose();
         }
     }
+
+    private const int MinLabelsForGray = 6;
 
     private static int Rank(Ek16FieldReading reading) => reading.Status switch
     {
@@ -135,18 +145,27 @@ public sealed class Ek16OcrReader
 
         // Resmi Ek-16'da aynı etiket öğrenci, firma ve yetkili bölümlerinde tekrar eder; bölüm başlıklarına göre ayrılır.
         var headings = layout.Rows
-            .Select(row => (Y: row.Average(word => word.Box.CenterY),
-                Section: Ek16TextParser.SectionOf(string.Concat(row.Select(word => word.Text)))
-                         ?? Ek16TextParser.SectionOf(string.Concat(row.Take(3).Select(word => word.Text)))))
+            .Select(row => (Y: row.Average(word => word.Box.CenterY), Section: HeadingOf(row)))
             .Where(row => row.Section is not null).ToArray();
 
         foreach (var label in labels)
         {
+            // "ÖĞRENCİNİN ONAYI" gibi başlık satırındaki sözcükler etiket sayılmaz ("Öğrenci No" ile karışır).
+            if (headings.Any(heading => Math.Abs(heading.Y - label.Box.CenterY) < layout.LineHeight * 0.6))
+                continue;
             var section = headings.LastOrDefault(heading => heading.Y < label.Box.CenterY).Section
                           ?? Ek16TextParser.Section.Student;
             string? field = Ek16TextParser.Resolve(section, label.Field);
             if (field is null)
                 continue; // yalnızca komşu değer bölgesinin sınırı olarak kullanılır
+            if (field == "healthAid")
+            {
+                // Resmi formda statü yazılmaz, 1-6 kutucuklarından biri işaretlenir; açıklama metni değer değildir.
+                if (ReadCheckbox(page, layout, label) is { } box)
+                    yield return new Ek16FieldReading(Ek16TextParser.FieldNames[field], label.Text, box.Value,
+                        box.Confidence, OcrFieldStatus.Read, pageIndex, box.Region);
+                continue;
+            }
 
             // Değer bölgesi: etiketin sağından, aynı satırdaki bir sonraki etikete (veya sayfa kenarına) kadar.
             double band = Math.Max(label.Box.Height, layout.LineHeight) * 0.75;
@@ -155,11 +174,22 @@ public sealed class Ek16OcrReader
             int right = labels.Where(other => other != label && other.Box.X > label.Box.Right
                         && Math.Abs(other.Box.CenterY - label.Box.CenterY) < band)
                     .Select(other => other.Box.X - 4).DefaultIfEmpty(page.Width - page.Width / 40).Min();
+            // İki sütunlu tabloda sağdaki etiket bozuk okunup tanınamasa da yakın satırlardaki etiketler aynı
+            // sütunda başlar; değer bölgesi o sütunu aşmaz ("Telefon No" değeri "Staj Bitiş Tarihi"ni almaz).
+            right = labels.Where(other => other.Box.X > label.Box.Right + layout.LineHeight * 3
+                        && Math.Abs(other.Box.CenterY - label.Box.CenterY) < layout.LineHeight * 5)
+                    .Select(other => other.Box.X - 4).DefaultIfEmpty(right).Min();
             var region = page.Clip(OcrBox.FromEdges(left, top, right, bottom));
 
             var words = layout.Words
                 .Where(word => !labelWords.Contains(word) && word.Box.X >= left - 2 && word.Box.X < right
-                    && word.Box.CenterY > top && word.Box.CenterY < bottom && !IsNoise(word.Text))
+                    && word.Box.CenterY > top && word.Box.CenterY < bottom && !IsNoise(word.Text)
+                    // El yazısı satırın biraz üstüne/altına taşar; kelime aynı sütunda dikeyde daha yakın
+                    // başka bir etiket varsa o etiketin değeridir (bir alttaki doğum tarihi ada karışmaz).
+                    && !labels.Any(other => other != label
+                        && (Math.Abs(other.Box.X - label.Box.X) < layout.LineHeight * 3
+                            || other.Box.X < label.Box.Right && other.Box.Right > label.Box.X)
+                        && Math.Abs(other.Box.CenterY - word.Box.CenterY) < Math.Abs(label.Box.CenterY - word.Box.CenterY)))
                 .OrderBy(word => word.Box.X).ToArray();
 
             string? value = Clean(string.Join(' ', words.Select(word => word.Text)));
@@ -168,7 +198,7 @@ public sealed class Ek16OcrReader
             OcrFieldStatus status;
             if (value is null)
             {
-                var ink = page.MeasureInk(region, printed);
+                var ink = page.MeasureInk(region, printed, dropLines: true);
                 status = ink.InkRatio > 0.004 ? OcrFieldStatus.Unreadable : OcrFieldStatus.Empty;
                 confidence = 0;
             }
@@ -188,6 +218,66 @@ public sealed class Ek16OcrReader
             yield return new Ek16FieldReading(Ek16TextParser.FieldNames[field], label.Text, value,
                 Math.Round(confidence, 3), status, pageIndex, region);
         }
+    }
+
+    /// <summary>
+    /// Sağlık yardım statüsü kutucukları ("1-☐" ... "6-☐"): etiketin sağında ve altında, numarasıyla okunan
+    /// kutuların her birindeki mürekkep ölçülür. Belirgin biçimde en çok mürekkebi olan kutu işaretlidir.
+    /// Karar verilemezse alan döndürülmez; değer veri setinden alınır ve onayı engellemez.
+    /// </summary>
+    private static (string Value, double Confidence, OcrBox Region)? ReadCheckbox(Ek16PageImage page, PageLayout layout,
+        LabelMatch label)
+    {
+        int lh = layout.LineHeight;
+        var boxes = layout.Words
+            .Where(word => word.Box.X > label.Box.Right && word.Box.Y > label.Box.Y - lh
+                && word.Box.Y < label.Box.Bottom + lh * 12)
+            .Select(word => (Word: word, Match: Regex.Match(word.Text, @"^([1-6])\s*[-.,_]?\s*.?$")))
+            .Where(item => item.Match.Success)
+            .GroupBy(item => item.Match.Groups[1].Value)
+            .Select(group => group.OrderByDescending(item => item.Word.Box.X).First())
+            .ToArray();
+        if (boxes.Length < 4)
+            return null;
+
+        var inks = boxes.Select(item =>
+        {
+            var word = item.Word.Box;
+            // Kutu numaranın sağındadır. Motorun satır kutusu yazının biraz üstünden başlar; ölçüm penceresi
+            // bu yüzden aşağı kaydırılır ve komşu kutuya taşmaması için satır yüksekliğiyle sınırlanır.
+            var region = page.Clip(OcrBox.FromEdges(word.X + word.Width / 3, word.CenterY - word.Height / 5,
+                word.Right + word.Height / 2, word.Bottom + word.Height / 3));
+            return (Digit: item.Match.Groups[1].Value, Region: region, Ink: page.MeasureInk(region, []).InkRatio);
+        }).OrderByDescending(item => item.Ink).ToArray();
+
+        // Basılı numara ve kutu her pencerede aynı mürekkebi bırakır; karşılaştırma ortanca kutunun üstündeki
+        // fazlalıkla yapılır. İşaretli kutunun fazlalığı belirgin olmalı ve ikinciden açıkça büyük olmalı.
+        double median = inks[inks.Length / 2].Ink;
+        double top = inks[0].Ink - median, second = inks[1].Ink - median;
+        if (top < 0.02 || top < second * 1.6)
+            return null;
+        return (inks[0].Digit, Math.Round(Math.Clamp(1 - second / top, 0.6, 0.99), 3), inks[0].Region);
+    }
+
+    /// <summary>
+    /// OCR satırının resmi Ek-16 bölüm başlığı olup olmadığı. Başlıklar bozuk okunabildiği ve aynı satıra
+    /// başka sözcükler karışabildiği için sözcük sözcük, bir harf hatasına izin verilerek aranır.
+    /// </summary>
+    private static Ek16TextParser.Section? HeadingOf(IReadOnlyList<OcrWord> row)
+    {
+        var keys = row.Select(word => Ek16TextParser.Key(word.Text)).Where(key => key.Length > 0).ToArray();
+        bool Has(string target) => keys.Any(key => key == target
+            || target.Length >= 5 && Math.Abs(key.Length - target.Length) <= 1 && Levenshtein(key, target, 1) <= 1);
+
+        if (Has("isveren") || Has("yetkilinin"))
+            return Ek16TextParser.Section.Employer;
+        if (Has("yapilan") && (Has("staj") || Has("yerin")))
+            return Ek16TextParser.Section.Company;
+        if (Has("ogrencinin") && (Has("onayi") || Has("danismani")))
+            return Ek16TextParser.Section.Approval;
+        if (Has("ogrencinin") && keys.Length <= 2)
+            return Ek16TextParser.Section.Student;
+        return null;
     }
 
     private IEnumerable<Ek16MarkRegion> ReadMarks(Ek16PageImage page, PageLayout layout, int pageIndex)
@@ -314,17 +404,20 @@ public sealed class Ek16OcrReader
 
         private static List<IReadOnlyList<OcrWord>> GroupRows(IEnumerable<OcrWord> words, int lineHeight)
         {
-            var rows = new List<(double Center, List<OcrWord> Words)>();
+            var rows = new List<(double Center, double Height, List<OcrWord> Words)>();
             foreach (var word in words.OrderBy(word => word.Box.CenterY))
             {
-                if (rows.Count > 0 && Math.Abs(word.Box.CenterY - rows[^1].Center) <= lineHeight * 0.5)
+                // Küçük yazı (etiket altındaki açıklama satırı) büyük yazının satırına katılmasın diye tolerans
+                // kelime ve satır yüksekliğinin küçüğüne göre alınır; ikisi de sayfanın satır yüksekliğini aşmaz.
+                double tolerance = Math.Min(Math.Min(word.Box.Height, rows.Count > 0 ? rows[^1].Height : lineHeight), lineHeight) * 0.5;
+                if (rows.Count > 0 && Math.Abs(word.Box.CenterY - rows[^1].Center) <= tolerance)
                 {
                     var row = rows[^1];
                     row.Words.Add(word);
-                    rows[^1] = (row.Words.Average(item => item.Box.CenterY), row.Words);
+                    rows[^1] = (row.Words.Average(item => item.Box.CenterY), row.Words.Average(item => (double)item.Box.Height), row.Words);
                 }
                 else
-                    rows.Add((word.Box.CenterY, [word]));
+                    rows.Add((word.Box.CenterY, word.Box.Height, [word]));
             }
             return rows.Select(row => (IReadOnlyList<OcrWord>)row.Words.OrderBy(word => word.Box.X).ToArray()).ToList();
         }
@@ -333,7 +426,7 @@ public sealed class Ek16OcrReader
         {
             for (int start = 0; start < row.Count; start++)
             {
-                bool afterGap = start == 0 || row[start].Box.X - row[start - 1].Box.Right > LineHeight * 2;
+                bool afterGap = start == 0 || row[start].LineStart || row[start].Box.X - row[start - 1].Box.Right > LineHeight * 2;
                 (int Count, int Distance, string Field, string Label)? best = null;
                 for (int count = Math.Min(MaxLabelWords, row.Count - start); count >= 1; count--)
                 {
@@ -344,15 +437,19 @@ public sealed class Ek16OcrReader
                     if (words.Skip(1).Select((word, i) => word.Box.X - words[i].Box.Right).Any(gap => gap > LineHeight * 1.5))
                         continue; // etiket kelimeleri bitişik olmalı
                     bool colon = words[^1].Text.TrimEnd().EndsWith(':');
-                    if (!afterGap && !colon)
-                        continue;
                     string key = string.Concat(words.Select(word => Ek16TextParser.Key(word.Text)));
+                    // Satır ortasında başlayan etiket yalnızca uzunsa kabul edilir: el yazısı yakın yazıldığında
+                    // motor onu yandaki "DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI" ile tek satır olarak okuyabilir.
+                    if (!afterGap && !colon && key.Length < 14)
+                        continue;
                     var match = MatchLabel(key);
-                    // Tam eşleşme her zaman kazanır; bulanık eşleşmede en az hatalı (eşitse en uzun) seçilir.
-                    if (match is { } found && (best is null || found.Distance < best.Value.Distance))
+                    // En uzun eşleşme kazanır ("ÖĞRENCİ NUMARASI" kısa "Öğrenci No" yerine bütün olarak alınır);
+                    // sözcük sayısı en uzundan kısaya denendiği için ilk bulunan en uzundur.
+                    if (match is { } found)
+                    {
                         best = (count, found.Distance, found.Field, found.Label);
-                    if (best?.Distance == 0)
                         break;
+                    }
                 }
 
                 if (best is not { } chosen)

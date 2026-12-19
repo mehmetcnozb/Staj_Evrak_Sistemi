@@ -19,6 +19,21 @@ public static class OcrSetup
         if (!string.IsNullOrWhiteSpace(endpoint) && !string.IsNullOrWhiteSpace(key))
             return new AzureReadOcrEngine(endpoint, key);
 
+        // Varsayılan motor PaddleOCR (el yazısında güçlü, yerel). "Ocr:Engine": "tesseract" ile eski motor seçilir;
+        // Paddle'ın yerel kütüphaneleri yüklenemezse de Tesseract'a dönülür.
+        if (!string.Equals(configuration["Ocr:Engine"], "tesseract", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                return new PaddleOcrEngine();
+            }
+            catch (Exception exception) when (exception is DllNotFoundException or BadImageFormatException
+                                                  or TypeInitializationException or InvalidOperationException)
+            {
+                Console.Error.WriteLine($"PaddleOCR başlatılamadı, Tesseract kullanılacak: {exception.Message}");
+            }
+        }
+
         string path = configuration["Ocr:TessdataPath"] is { Length: > 0 } configured
             ? Path.GetFullPath(configured, contentRoot)
             : new[] { Path.Combine(contentRoot, "tessdata"), Path.Combine(AppContext.BaseDirectory, "tessdata") }
@@ -66,9 +81,14 @@ public static class OcrCommand
                 using (page)
                 {
                     page.SaveDiagnostics(Path.Combine(Path.GetTempPath(), "ek16-ocr-" + Path.GetFileNameWithoutExtension(file)));
-                    var ocr = await engine.RecognizeAsync(page.ToOcrImage());
-                    foreach (var word in ocr.Words.OrderBy(w => w.Box.Y / 25).ThenBy(w => w.Box.X))
-                        Console.WriteLine($"{word.Box.X,5} {word.Box.Y,5} {word.Box.Width,4}x{word.Box.Height,-3} {word.Confidence:0.00} {word.Text}");
+                    foreach (bool binary in new[] { false, true })
+                    {
+                        Console.WriteLine(binary ? "--- siyah-beyaz görüntü" : "--- motorun ilk denediği görüntü");
+                        var ocr = await engine.RecognizeAsync(binary ? page.ToOcrImage(binary: true)
+                            : page.ToOcrImage(original: !engine.NeedsPreprocessedImage));
+                        foreach (var word in ocr.Words.OrderBy(w => w.Box.Y / 25).ThenBy(w => w.Box.X))
+                            Console.WriteLine($"{word.Box.X,5} {word.Box.Y,5} {word.Box.Width,4}x{word.Box.Height,-3} {word.Confidence:0.00} {word.Text}");
+                    }
                 }
         }
         var options = new JsonSerializerOptions

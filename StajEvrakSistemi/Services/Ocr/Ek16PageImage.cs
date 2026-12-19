@@ -18,6 +18,7 @@ public sealed class Ek16PageImage : IDisposable
 
     private readonly Pix? _color;
     private readonly Pix _gray;
+    private readonly Pix _lined;
     private readonly Pix _binary;
 
     /// <summary>
@@ -26,10 +27,11 @@ public sealed class Ek16PageImage : IDisposable
     /// </summary>
     public const int MinimumShortSide = 900;
 
-    private Ek16PageImage(Pix? color, Pix gray, Pix binary, double skewDegrees, double scale, int sourceShortSide)
+    private Ek16PageImage(Pix? color, Pix gray, Pix lined, Pix binary, double skewDegrees, double scale, int sourceShortSide)
     {
         _color = color;
         _gray = gray;
+        _lined = lined;
         _binary = binary;
         SkewDegrees = skewDegrees;
         Scale = scale;
@@ -72,13 +74,17 @@ public sealed class Ek16PageImage : IDisposable
         return pages;
     }
 
-    /// <summary>Motorlara gönderilecek gri PNG.</summary>
-    public OcrImage ToOcrImage()
+    /// <summary>
+    /// Motorlara gönderilecek PNG. Varsayılan gri görüntüdür; <paramref name="binary"/> ise yerel eşikle
+    /// siyah-beyaza çevrilmiş görüntü gönderilir (koyu zemin, gölge veya parlama olan telefon fotoğrafları).
+    /// </summary>
+    /// <param name="original">Süzgeçsiz, çizgileri silinmemiş görüntü (renkliyse renkli); derin öğrenme motorları için.</param>
+    public OcrImage ToOcrImage(bool binary = false, bool original = false)
     {
         string file = Path.Combine(Path.GetTempPath(), $"ek16-ocr-{Guid.NewGuid():N}.png");
         try
         {
-            _gray.Save(file, ImageFormat.Png);
+            (binary ? _binary : original ? _color ?? _lined : _gray).Save(file, ImageFormat.Png);
             return new OcrImage(File.ReadAllBytes(file), Width, Height);
         }
         finally
@@ -98,7 +104,11 @@ public sealed class Ek16PageImage : IDisposable
     /// Bölgedeki mürekkep oranını ölçer. Basılı yazı kutuları, uzun yatay/dikey çizgiler (tablo kenarları)
     /// ve tek başına kalan lekeler sayılmaz.
     /// </summary>
-    public unsafe InkMeasurement MeasureInk(OcrBox region, IEnumerable<OcrBox> excluded)
+    /// <param name="dropLines">
+    /// Bölgenin yüksekliğinin/genişliğinin %40'ından fazlasını kaplayan sütun ve satırlar da silinir: telefon
+    /// fotoğrafında kesikli kalan tablo çizgisi boş hücreyi "dolu" gösterir.
+    /// </param>
+    public unsafe InkMeasurement MeasureInk(OcrBox region, IEnumerable<OcrBox> excluded, bool dropLines = false)
     {
         var box = Clip(region);
         int w = box.Width, h = box.Height;
@@ -125,6 +135,34 @@ public sealed class Ek16PageImage : IDisposable
 
         RemoveLongRuns(ink, w, h, Math.Max(60, (int)(w * 0.35)), horizontal: true);
         RemoveLongRuns(ink, w, h, Math.Max(60, (int)(h * 0.35)), horizontal: false);
+        if (dropLines)
+        {
+            // Fotoğrafta tablo kenarı dalgalı ve kesik kalır: ±1 piksel toleransla 60 pikselden uzun düz
+            // parçalar da çizgidir (el yazısında bu uzunlukta düz yatay çizgi nadirdir).
+            var mask = new bool[w * h];
+            MarkRuns(ink, mask, w, h, 60, horizontal: true);
+            MarkRuns(ink, mask, w, h, Math.Max(40, (int)(h * 0.6)), horizontal: false);
+            for (int i = 0; i < ink.Length; i++)
+                ink[i] &= !mask[i];
+            for (int x = 0; x < w; x++)
+            {
+                int filled = 0;
+                for (int y = 0; y < h; y++)
+                    filled += ink[y * w + x] ? 1 : 0;
+                if (filled > h * 0.4)
+                    for (int y = 0; y < h; y++)
+                        ink[y * w + x] = false;
+            }
+            for (int y = 0; y < h; y++)
+            {
+                int filled = 0;
+                for (int x = 0; x < w; x++)
+                    filled += ink[y * w + x] ? 1 : 0;
+                if (filled > w * 0.4)
+                    for (int x = 0; x < w; x++)
+                        ink[y * w + x] = false;
+            }
+        }
 
         int count = 0, stampColored = 0;
         var colorData = _color?.GetData();
@@ -188,7 +226,7 @@ public sealed class Ek16PageImage : IDisposable
 
     private static Ek16PageImage Prepare(Pix source)
     {
-        Pix? color = null, gray = null, deskewed = null, binary = null;
+        Pix? color = null, gray = null, lined = null, deskewed = null, binary = null;
         double skew = 0;
         int shortSide = Math.Min(source.Width, source.Height);
         try
@@ -229,13 +267,15 @@ public sealed class Ek16PageImage : IDisposable
             }
 
             binary = gray.BinarizeOtsuAdaptiveThreshold(300, 300, 10, 10, 0.1f);
+            lined = gray.Clone();
             RemoveTableLines(gray, binary);
-            return new Ek16PageImage(color, gray, binary, skew, scale, shortSide);
+            return new Ek16PageImage(color, gray, lined, binary, skew, scale, shortSide);
         }
         catch
         {
             color?.Dispose();
             gray?.Dispose();
+            lined?.Dispose();
             deskewed?.Dispose();
             binary?.Dispose();
             throw;
@@ -435,6 +475,7 @@ public sealed class Ek16PageImage : IDisposable
     {
         _color?.Dispose();
         _gray.Dispose();
+        _lined.Dispose();
         _binary.Dispose();
     }
 }

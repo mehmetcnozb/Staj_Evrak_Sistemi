@@ -29,9 +29,10 @@ public static class Ek16FieldFormat
     public static string Normalize(string field, string value) => field switch
     {
         "id" or "student" or "engineers" or "previousDays" => Regex.Replace(value, @"\s+", ""),
-        "start" or "end" or "birth" => Regex.Replace(Regex.Replace(value, @"\s*[,.]\s*", "."), @"\s+", ""),
+        "start" or "end" or "birth" => Regex.Replace(Regex.Replace(value, @"\s*[,.:]\s*", "."), @"\s+", ""),
         "year" => Regex.Replace(value, @"\s*[-­‐-―−]\s*", "-"),
-        "email" => Regex.Replace(value, @"\s*([@.])\s*", "$1"),
+        "email" or "contact" => Regex.Replace(value, @"\s*([@.])\s*", "$1"),
+        "abroad" or "weekend" => value.Trim().TrimEnd('.', ',').ToUpperInvariant(),
         _ => value
     };
 
@@ -54,6 +55,13 @@ public static class Ek16FieldFormat
         "phone" => Regex.IsMatch(Regex.Replace(value, @"[\s()-]", ""), @"^(\+90|0)?5[0-9]{9}$|^(\+90|0)?[2-4][0-9]{9}$")
             ? FormatCheck.Valid : FormatCheck.Invalid,
         "email" => Regex.IsMatch(value, @"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$") ? FormatCheck.Valid : FormatCheck.Invalid,
+        // Resmi Ek-16'da e-posta ve telefon tek kutuda; en az biri geçerli olmalı.
+        "contact" => Regex.IsMatch(value, @"[^@\s/]+@[^@\s/]+\.[A-Za-z]{2,}") || Regex.Matches(value, "[0-9]").Count >= 10
+            ? FormatCheck.Valid : FormatCheck.Invalid,
+        // E/H yanıtı kapalı bir kümedir; tek harf düşük güvenle okunsa da kümede olması güçlü kanıttır.
+        "abroad" or "weekend" => Ek16TextParser.Key(value) is "e" or "h" or "evet" or "hayir"
+            ? FormatCheck.Verified : FormatCheck.Invalid,
+        "healthAid" => Regex.IsMatch(value, "^[1-6]$") ? FormatCheck.Valid : FormatCheck.Invalid,
         // Faks için proje kararıyla biçim zorunluluğu yok.
         _ => FormatCheck.NotApplicable
     };

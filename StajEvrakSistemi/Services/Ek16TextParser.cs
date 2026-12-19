@@ -135,7 +135,7 @@ internal static class Ek16TextParser
         Add("address", "İkametgâh Adresi", "Öğrencinin Adresi", "İkamet Adresi", "Öğrenci Adresi", "Address");
         Add("phone", "Telefon", "Telefon No", "Telefon Numarası", "Cep Telefonu", "Öğrenci Telefonu", "Phone");
         Add("email", "E-posta", "E Posta Adresi", "Öğrenci E-posta", "Email");
-        Add("fax", "Faks", "Fax", "Faks No");
+        Add("fax", "Faks", "Fax", "Faks No", "Fax No");
         Add("company", "İşyeri Adı", "İşyerinin Adı", "Kurum Adı", "Firma Adı", "İşyeri Unvanı", "Company Name");
         Add("engineers", "Mühendis Sayısı", "İşyerindeki Mühendis Sayısı", "Engineer Count");
 
@@ -247,7 +247,7 @@ internal static class Ek16TextParser
             var mail = Regex.Match(contact, @"[^\s/,;]+@[^\s/,;]+");
             email ??= mail.Success ? mail.Value : null;
             string rest = Regex.Replace(mail.Success ? contact.Remove(mail.Index, mail.Length) : contact, @"^[\s/,;-]+|[\s/,;-]+$", "");
-            phone ??= rest.Any(char.IsDigit) ? rest : null;
+            phone ??= rest.Count(char.IsDigit) >= 7 ? rest : null;
         }
 
         // Elle yazılan "0532 111 22 33" / "(532) 1112233" başvurudaki "+90 532 111 22 33" biçimine çevrilir.

@@ -37,43 +37,57 @@ Check(Ek16FieldFormat.Check("term", "Pahar") == FormatCheck.Invalid, "tek harfi 
 Check(Ek16FieldFormat.Check("term", "Yaz Okulu") == FormatCheck.NotApplicable, "yarıyıl kapalı listeyle sınırlanmaz");
 Check(Ek16FieldFormat.Normalize("start", "06, 07.2026") == "06.07.2026", "tarihte virgül ve boşluk düzeltilir");
 
-Console.WriteLine("El yazılı JPEG (1,8° eğik)");
-var handwritten = await reader.ReadUncachedAsync(1, Path.Combine(samples, "ek16_el_yazili.jpg"), "jpg");
-Check(Math.Abs(handwritten.SkewAngles[0] - 1.8) < 0.3, $"eğim bulundu ({handwritten.SkewAngles[0]}°)");
-Check(handwritten.Fields.Count(field => field.Status == OcrFieldStatus.Read) >= 12, "en az 12 alan okundu");
-Check(Field(handwritten, "StudentNumber").Value == "210201045", "öğrenci numarası okundu");
-Check(Field(handwritten, "IdentityNumber").Value == "10000000146", "kimlik numarası okundu");
-Check(handwritten.ScannedFields.AcademicYear == "2025-2026", "öğretim yılı okundu");
-Check(handwritten.ScannedFields.EngineerCount == 7, "mühendis sayısı okundu");
-Check(Field(handwritten, "Phone").NeedsAttention, "yanlış okunan telefon işaretlendi");
-Check(Field(handwritten, "Fax").Status == OcrFieldStatus.Empty, "boş faks alanı boş sayıldı");
-Check(Mark(handwritten, Ek16MarkOwner.Student)?.IsFilled == false, "öğrenci onay alanı boş");
-Check(Mark(handwritten, Ek16MarkOwner.Advisor)?.IsFilled == false, "danışman onay alanı boş");
-Check(Mark(handwritten, Ek16MarkOwner.Employer) is { IsFilled: true, StampLikely: true }, "işveren kaşesi ve imzası bulundu");
-var suggestion = handwritten.SuggestApprovalFields();
-Check(suggestion is { StudentApprovalPresent: false, AdvisorApprovalPresent: false, EmployerStampPresent: true, EmployerSignaturePresent: true },
-    "onay önerisi kurallara uygun");
+// Görüntü örnekleri iki yerel motorla da okunur: PaddleOCR (varsayılan) ve Tesseract.
+using (var paddle = new PaddleOcrEngine())
+    await ImageChecks(paddle);
+await ImageChecks(engine);
 
-Console.WriteLine("Kaşesiz belge");
-var unstamped = await reader.ReadUncachedAsync(2, Path.Combine(samples, "ek16_kasesiz.jpg"), "jpg");
-Check(Mark(unstamped, Ek16MarkOwner.Employer)?.IsFilled == false, "işveren bölgesi boş");
-Check(unstamped.SuggestApprovalFields().EmployerStampPresent == false, "kaşe yok önerisi");
+async Task ImageChecks(OcrEngine ocrEngine)
+{
+    Console.WriteLine($"\n=== {ocrEngine.Name}");
+    var reader = new Ek16OcrReader(ocrEngine, NullLogger<Ek16OcrReader>.Instance);
+    var imageDocuments = new Ek16DocumentReader(NullLogger<Ek16DocumentReader>.Instance, reader);
+    Console.WriteLine("El yazılı JPEG (1,8° eğik)");
+    var handwritten = await reader.ReadUncachedAsync(1, Path.Combine(samples, "ek16_el_yazili.jpg"), "jpg");
+    Check(Math.Abs(handwritten.SkewAngles[0] - 1.8) < 0.3, $"eğim bulundu ({handwritten.SkewAngles[0]}°)");
+    Check(handwritten.Fields.Count(field => field.Status == OcrFieldStatus.Read) >= 12, "en az 12 alan okundu");
+    Check(Field(handwritten, "StudentNumber").Value == "210201045", "öğrenci numarası okundu");
+    Check(Field(handwritten, "IdentityNumber").Value == "10000000146", "kimlik numarası okundu");
+    Check(handwritten.ScannedFields.AcademicYear == "2025-2026", "öğretim yılı okundu");
+    Check(handwritten.ScannedFields.EngineerCount == 7, "mühendis sayısı okundu");
+    Check(Field(handwritten, "Phone") is var phone && (phone.NeedsAttention || phone.Value == "+90 532 123 45 67"),
+        "telefon doğru okundu ya da kontrol için işaretlendi");
+    Check(Field(handwritten, "Fax").Status == OcrFieldStatus.Empty, "boş faks alanı boş sayıldı");
+    Check(Mark(handwritten, Ek16MarkOwner.Student)?.IsFilled == false, "öğrenci onay alanı boş");
+    Check(Mark(handwritten, Ek16MarkOwner.Advisor)?.IsFilled == false, "danışman onay alanı boş");
+    Check(Mark(handwritten, Ek16MarkOwner.Employer) is { IsFilled: true, StampLikely: true }, "işveren kaşesi ve imzası bulundu");
+    var suggestion = handwritten.SuggestApprovalFields();
+    Check(suggestion is { StudentApprovalPresent: false, AdvisorApprovalPresent: false, EmployerStampPresent: true, EmployerSignaturePresent: true },
+        "onay önerisi kurallara uygun");
 
-Console.WriteLine("Boş form");
-var blank = await reader.ReadUncachedAsync(3, Path.Combine(samples, "ek16_bos.png"), "png");
-Check(blank.Fields.All(field => field.Status != OcrFieldStatus.Read), "hiçbir alan okunmuş sayılmadı");
-Check(blank.EmptyFields.Count >= 15, $"boş alanlar işaretlendi ({blank.EmptyFields.Count})");
-var (_, blankError) = documentReader.Read(new Ek16Document(3, Path.Combine(samples, "ek16_bos.png")));
-Check(blankError?.Contains("boş alanlar", StringComparison.Ordinal) == true,
-    "boş formun inceleme raporu boş alanları ayrı bildirir");
+    Console.WriteLine("Kaşesiz belge");
+    var unstamped = await reader.ReadUncachedAsync(2, Path.Combine(samples, "ek16_kasesiz.jpg"), "jpg");
+    Check(Mark(unstamped, Ek16MarkOwner.Employer)?.IsFilled == false, "işveren bölgesi boş");
+    Check(unstamped.SuggestApprovalFields().EmployerStampPresent == false, "kaşe yok önerisi");
 
-Console.WriteLine("Çok düşük çözünürlük");
-var lowQuality = await reader.ReadUncachedAsync(4, Path.Combine(samples, "ek16_dusuk_kalite.jpg"), "jpg");
-Check(lowQuality.QualityWarning is not null, "çözünürlük uyarısı verildi");
+    Console.WriteLine("Boş form");
+    var blank = await reader.ReadUncachedAsync(3, Path.Combine(samples, "ek16_bos.png"), "png");
+    Check(blank.Fields.All(field => field.Status != OcrFieldStatus.Read), "hiçbir alan okunmuş sayılmadı");
+    Check(blank.EmptyFields.Count >= 15, $"boş alanlar işaretlendi ({blank.EmptyFields.Count})");
+    var (_, blankError) = imageDocuments.Read(new Ek16Document(3, Path.Combine(samples, "ek16_bos.png")));
+    Check(blankError?.Contains("boş alanlar", StringComparison.Ordinal) == true,
+        "boş formun inceleme raporu boş alanları ayrı bildirir");
+
+    Console.WriteLine("Çok düşük çözünürlük");
+    var lowQuality = await reader.ReadUncachedAsync(4, Path.Combine(samples, "ek16_dusuk_kalite.jpg"), "jpg");
+    Check(lowQuality.QualityWarning is not null, "çözünürlük uyarısı verildi");
+
+    Console.WriteLine("Taranmış PDF");
+    var (scanned, scannedError) = imageDocuments.Read(new Ek16Document(1, Path.Combine(samples, "ek16_taranmis.pdf")));
+    Check(scanned.StudentNumber == "210201045" && scannedError is not null, "taranmış PDF OCR'a gitti, okunamayan alanlar bildirildi");
+}
 
 Console.WriteLine("Belge okuyucu yolu");
-var (scanned, scannedError) = documentReader.Read(new Ek16Document(1, Path.Combine(samples, "ek16_taranmis.pdf")));
-Check(scanned.StudentNumber == "210201045" && scannedError is not null, "taranmış PDF OCR'a gitti, okunamayan alanlar bildirildi");
 var (word, wordError) = documentReader.Read(new Ek16Document(1, Path.Combine(samples, "ek16_word.docx")));
 Check(wordError is null && word.Phone == "+90 532 123 45 67" && word.AcademicYear == "2025-2026", "Word belgesi doğrudan okundu");
 
