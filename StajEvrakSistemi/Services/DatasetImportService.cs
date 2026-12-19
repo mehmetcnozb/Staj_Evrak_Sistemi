@@ -360,8 +360,6 @@ public class DatasetImportService
                 throw new ArgumentException("Veri setindeki e-posta bicimi gecersiz.");
             if (!string.IsNullOrWhiteSpace(Get(Field.Phone)) && !FormatValidator.IsValidTurkishPhone(Get(Field.Phone)))
                 throw new ArgumentException("Veri setindeki telefon +90 xxx xxx xx xx biciminde olmali.");
-            if (!string.IsNullOrWhiteSpace(Get(Field.Address)) && !FormatValidator.IsValidAddress(Get(Field.Address)))
-                throw new ArgumentException("Veri setindeki adres mahalle, cadde/sokak, bina no, daire no ve ilce/il bilgilerini icermeli.");
 
             var record = new OfficialStudentRecord(
                 Get(Field.StudentNumber)!,

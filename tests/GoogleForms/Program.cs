@@ -21,7 +21,7 @@ database.InitializeDatabase();
 const string formUrl = "https://docs.google.com/forms/d/e/DemoForm/viewform";
 const string endpoint = "https://script.google.com/macros/s/demo/exec";
 const string email = "deniz.ornek@example.com";
-const string address = "Örnek Mahallesi Deneme Sokak Bina No: 10 Daire No: 2 Merkez/Elazığ";
+const string address = "Kampüs Yurdu Blok B / Kocaeli";
 const string department = "Yazılım Mühendisliği";
 const string company = "Örnek Şirket";
 const string phone = "+90 500 000 00 01";
@@ -77,6 +77,9 @@ var (firstApp, firstDoc, firstFields) = BeginReview();
 var validReview = new DocumentApprovalFields(false, false, true, true, true);
 Check(documents.GetLatestEk16Documents(admin)[firstApp].GetReadingStatus() == Ek16ReadingStatus.Pending,
     "a new document starts with pending review");
+matcher.ReviewScannedDocument(admin, firstApp, firstDoc,
+    firstFields with { Address = "Sahil Apartmanı / İstanbul" }, validReview);
+Throws(() => workflow.ApproveAndComplete(firstApp, admin), "different free-form addresses must block approval");
 matcher.ReviewScannedDocument(admin, firstApp, firstDoc, firstFields, validReview with { EmployerStampPresent = false });
 Throws(() => workflow.ApproveAndComplete(firstApp, admin), "missing stamp must block approval");
 Check(documents.GetLatestEk16Documents(admin)[firstApp].GetReadingStatus() == Ek16ReadingStatus.NeedsCorrection,

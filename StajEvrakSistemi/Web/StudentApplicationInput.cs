@@ -65,8 +65,6 @@ public sealed class StudentApplicationInput : IValidatableObject
     {
         if (!string.IsNullOrWhiteSpace(Semester) && !ApplicationChoices.IsKnownSemester(Semester))
             yield return new ValidationResult("Yarıyılı listeden seçin: Güz, Bahar, Yaz veya Kış.", [nameof(Semester)]);
-        if (!FormatValidator.IsValidAddress(Address))
-            yield return new ValidationResult("Adresi mahalle, cadde/sokak, bina no, daire no ve ilçe/il sırasıyla yazın.", [nameof(Address)]);
         if (!string.IsNullOrWhiteSpace(Phone) && FormatValidator.NormalizeTurkishPhone(Phone) is null)
             yield return new ValidationResult("Geçerli bir Türkiye telefon numarası yazın. Örnek: +90 555 123 45 67.", [nameof(Phone)]);
         if (!FormatValidator.IsValidEmail(Email))

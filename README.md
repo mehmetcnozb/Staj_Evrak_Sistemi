@@ -282,9 +282,7 @@ Ogrenci numarasi bos birakilamaz. PDF bir uzunluk veya karakter deseni vermedigi
 E-posta kullanici@alanadi.uzanti biciminde olmali. telefon +90 xxx xxx xx xx biciminde yazilmali.
 Hesap kaydinda e-posta zorunlu. telefon girilmisse bicimi kontrol ediliyor.
 Staj basvurusunda adres, telefon ve e-posta zorunlu. faks bos kalabilir. faks icin telefonla ayni bicim zorunlulugu uygulanmiyor; girilmisse form ve belge arasinda karsilastiriliyor.
-Adres sirasi mahalle, cadde/sokak, bina no, daire no, ilce/il olarak kontrol ediliyor. bu bir adres bicimi kontrolu, resmi adres sorgusu degil.
-Adres ornegi: Merkez Mah. Cumhuriyet Cad. No:10 Daire:2 Izmit/Kocaeli
-Bilesenler virgulle ayrilsa da ayni sira korunuyorsa kabul ediliyor.
+Adres serbest metin olarak girilebilir. Başvuruda boş bırakılamaz.
 Formdaki adres, telefon, e-posta ve faks belgeden okunan bilgilerle karsilastiriliyor. adres, telefon ve e-posta belgeden okunamazsa dogrulama verilmiyor. faks iki tarafta da bos kalabilir.
 Adreste buyuk/kucuk harf, fazla bosluk ve ayirici virgul farklari eslesmeyi bozmuyor. e-postada buyuk/kucuk harf farki aranmiyor. farkli numara veya adres bilgisi uyusmazlik olarak donuyor.
 Form ve belgede ayni hatali deger olsa bile bicim kontrolunu gecemiyor.

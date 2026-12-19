@@ -80,7 +80,7 @@ public static class ContactDocumentValidator
             return;
         string rule = field switch
         {
-            Ek16Field.Address => "adres mahalle, cadde/sokak, bina no, daire no ve ilce/il sirasiyla tam olmali",
+            Ek16Field.Address => "adres boş olamaz",
             Ek16Field.Phone => "telefon zorunlu ve +90 xxx xxx xx xx biciminde olmali",
             Ek16Field.Email => "e-posta zorunlu ve gecerli bicimde olmali",
             _ => throw new ArgumentOutOfRangeException(nameof(field))

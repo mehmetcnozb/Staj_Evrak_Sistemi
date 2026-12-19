@@ -14,6 +14,7 @@ public static class FormatValidator
         + $@"(?<number>(?:\([1-9][0-9]{{2}}\)|[1-9][0-9]{{2}})(?:{PhoneSeparator}[0-9]){{7}})\z", Options);
     private static readonly Regex EmailPattern = new(
         @"\A[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}\z", Options);
+    // Tam adreslerde kısaltmaları eşitlemek için kullanılır. Bu desen adres girişini kısıtlamaz.
     private static readonly Regex AddressPattern = new(
         @"\A(?<neighborhood>.+?)\s+Mah(?:allesi|alle)?\.?\s+(?<street>.+?)\s+(?:(?<avenue>Cad(?:desi)?\.?)|(?<boulevard>Blv\.?|Bulv(?:ar[ıi])?\.?)|Sok(?:ak|a[g\u011f][i\u0131])?\.?|Sk\.?)\s+(?:Bina\s+)?No:?\s*(?<building>[0-9]+[A-Za-z]?(?:/[A-Za-z0-9]+)?)\s+(?:Daire(?:\s+No)?|D):?\s*(?<flat>[0-9]+[A-Za-z]?)\s+(?<district>[\p{L}0-9 .'-]+)\s*/\s*(?<city>[\p{L}0-9 .'-]+)\z",
         Options | RegexOptions.IgnoreCase);
@@ -44,17 +45,7 @@ public static class FormatValidator
         return $"+90 {digits[..3]} {digits[3..6]} {digits[6..8]} {digits[8..]}";
     }
 
-    public static bool IsValidAddress(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return false;
-
-        Match match = AddressPattern.Match(value.Trim().Replace(',', ' '));
-        return match.Success && match.Groups["neighborhood"].Value.Any(char.IsLetterOrDigit)
-            && match.Groups["street"].Value.Any(char.IsLetterOrDigit)
-            && match.Groups["district"].Value.Any(char.IsLetter)
-            && match.Groups["city"].Value.Any(char.IsLetter);
-    }
+    public static bool IsValidAddress(string? value) => !string.IsNullOrWhiteSpace(value);
 
     internal static string NormalizeAddress(string address)
     {
@@ -107,7 +98,7 @@ public static class FormatValidator
         if (string.IsNullOrWhiteSpace(application.CompanyName))
             errors.Add("Isyeri adi bos olamaz.");
         if (!IsValidAddress(application.Address))
-            errors.Add("Adres mahalle, cadde/sokak, bina no, daire no ve ilce/il sirasiyla tam yazilmali.");
+            errors.Add("İkametgâh adresini yazın.");
         if (!IsValidTurkishPhone(application.Phone))
             errors.Add("Telefon zorunlu ve +90 xxx xxx xx xx biciminde olmali.");
         if (!IsValidEmail(application.Email))
