@@ -1,0 +1,65 @@
+@model StudentProfileInput
+@{
+    ViewData["Title"] = "Bilgilerim";
+}
+
+<p><a asp-action="Index">Öğrenci paneline dön</a></p>
+<h1>Bilgilerim</h1>
+
+@if (TempData["ProfileNotice"] is string notice)
+{
+    <p class="notice success" role="status">@notice</p>
+}
+@if (TempData["ProfileError"] is string error)
+{
+    <p class="notice error" role="alert">@error</p>
+}
+
+<form asp-action="Profile" method="post" class="card">
+    <div asp-validation-summary="ModelOnly" role="alert"></div>
+    <h2>Kişisel bilgiler</h2>
+    <p>
+        T.C. kimlik no: <strong>@Model.IdentityNumber</strong> ·
+        Öğrenci no: <strong>@Model.StudentNumber</strong><br />
+        <small>Kimlik ve öğrenci numarası yanlışsa staj sorumlusu öğretim görevlinize başvurun.</small>
+    </p>
+    <div class="form-grid">
+        <div>
+            <label asp-for="FullName"></label>
+            <input asp-for="FullName" autocomplete="name" required />
+            <span asp-validation-for="FullName"></span>
+        </div>
+        <div>
+            <label asp-for="Email"></label>
+            <input asp-for="Email" type="email" autocomplete="email" required />
+            <span asp-validation-for="Email"></span>
+        </div>
+        <div>
+            <label asp-for="Phone"></label>
+            <input asp-for="Phone" type="tel" autocomplete="tel" placeholder="+90 555 123 45 67" />
+            <span asp-validation-for="Phone"></span>
+        </div>
+    </div>
+    <p><small>E-posta adresiniz giriş için de kullanılır. Ad soyadınızı değiştirirseniz Ek-16 belgeniz yeniden incelenir.
+        Başvurudaki iletişim bilgileri ayrıdır; onları başvuruyu düzenleyerek değiştirin.</small></p>
+    <div class="actions"><button type="submit">Bilgileri kaydet</button></div>
+</form>
+
+<form asp-action="ChangePassword" method="post" class="card">
+    <h2>Şifre değiştir</h2>
+    <div class="form-grid">
+        <div>
+            <label for="CurrentPassword">Mevcut şifre</label>
+            <input id="CurrentPassword" name="CurrentPassword" type="password" autocomplete="current-password" required />
+        </div>
+        <div>
+            <label for="NewPassword">Yeni şifre</label>
+            <input id="NewPassword" name="NewPassword" type="password" autocomplete="new-password" required />
+        </div>
+        <div>
+            <label for="ConfirmPassword">Yeni şifre (tekrar)</label>
+            <input id="ConfirmPassword" name="ConfirmPassword" type="password" autocomplete="new-password" required />
+        </div>
+    </div>
+    <div class="actions"><button type="submit">Şifreyi değiştir</button></div>
+</form>

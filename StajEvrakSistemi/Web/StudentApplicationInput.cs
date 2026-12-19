@@ -63,6 +63,8 @@ public sealed class StudentApplicationInput : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (!string.IsNullOrWhiteSpace(Semester) && !ApplicationChoices.IsKnownSemester(Semester))
+            yield return new ValidationResult("Yarıyılı listeden seçin: Güz, Bahar, Yaz veya Kış.", [nameof(Semester)]);
         if (!FormatValidator.IsValidAddress(Address))
             yield return new ValidationResult("Adresi mahalle, cadde/sokak, bina no, daire no ve ilçe/il sırasıyla yazın.", [nameof(Address)]);
         if (!string.IsNullOrWhiteSpace(Phone) && FormatValidator.NormalizeTurkishPhone(Phone) is null)

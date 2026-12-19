@@ -19,12 +19,25 @@
     <div class="form-grid">
         <div>
             <label asp-for="AcademicYear"></label>
-            <input asp-for="AcademicYear" placeholder="2026-2027" required />
+            <select asp-for="AcademicYear" required>
+                <option value="">Öğretim yılını seçin</option>
+                @foreach (var year in ApplicationChoices.AcademicYears(Model.AcademicYear))
+                {
+                    <option value="@year" selected="@(year == Model.AcademicYear?.Trim())">@year</option>
+                }
+            </select>
             <span asp-validation-for="AcademicYear"></span>
         </div>
         <div>
             <label asp-for="Semester"></label>
-            <input asp-for="Semester" placeholder="Guz veya Bahar" required />
+            @{ var selectedSemester = ApplicationChoices.SelectedSemester(Model.Semester); }
+            <select asp-for="Semester" required>
+                <option value="">Yarıyılı seçin</option>
+                @foreach (var semester in ApplicationChoices.Semesters)
+                {
+                    <option value="@semester" selected="@(semester == selectedSemester)">@semester</option>
+                }
+            </select>
             <span asp-validation-for="Semester"></span>
         </div>
         <div>

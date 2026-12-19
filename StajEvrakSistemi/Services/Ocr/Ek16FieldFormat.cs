@@ -66,7 +66,7 @@ public static class Ek16FieldFormat
         _ => FormatCheck.NotApplicable
     };
 
-    private static readonly string[] KnownTerms = ["guz", "bahar", "yaz", "fall", "spring", "summer"];
+    private static readonly string[] KnownTerms = ["guz", "bahar", "yaz", "kis", "fall", "spring", "summer", "winter"];
 
     private static FormatCheck CheckTerm(string key) =>
         KnownTerms.Contains(key) ? FormatCheck.Valid

@@ -20,6 +20,7 @@
 <nav class="tabs" aria-label="Yönetici paneli sekmeleri">
     <a asp-action="Index" aria-current="@(!Model.Completed ? "page" : null)">Tüm başvurular</a>
     <a asp-action="Index" asp-route-completed="true" aria-current="@(Model.Completed ? "page" : null)">Tamamlandı</a>
+    <a asp-controller="Users" asp-action="Index">Kullanıcı hesapları</a>
 </nav>
 
 @if (!Model.Completed)

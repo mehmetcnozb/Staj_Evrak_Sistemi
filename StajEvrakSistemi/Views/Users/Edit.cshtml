@@ -1,0 +1,40 @@
+@model StudentProfileInput
+@{
+    ViewData["Title"] = "Öğrenci bilgilerini düzenle";
+}
+
+<p><a asp-action="Index">Kullanıcı hesaplarına dön</a></p>
+<h1>Öğrenci bilgilerini düzenle</h1>
+
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="card">
+    <div asp-validation-summary="ModelOnly" role="alert"></div>
+    <p>T.C. kimlik no: <strong>@Model.IdentityNumber</strong> (değiştirilemez)</p>
+    @if (Model.IsLocked)
+    {
+        <p class="notice error" role="status">Bu hesap kilitli. Kilidi Kullanıcı hesapları sayfasından kaldırabilirsiniz.</p>
+    }
+    <div class="form-grid">
+        <div>
+            <label asp-for="FullName"></label>
+            <input asp-for="FullName" autocomplete="off" required />
+            <span asp-validation-for="FullName"></span>
+        </div>
+        <div>
+            <label asp-for="StudentNumber"></label>
+            <input asp-for="StudentNumber" autocomplete="off" required />
+            <span asp-validation-for="StudentNumber"></span>
+        </div>
+        <div>
+            <label asp-for="Email"></label>
+            <input asp-for="Email" type="email" autocomplete="off" required />
+            <span asp-validation-for="Email"></span>
+        </div>
+        <div>
+            <label asp-for="Phone"></label>
+            <input asp-for="Phone" type="tel" placeholder="+90 555 123 45 67" autocomplete="off" />
+            <span asp-validation-for="Phone"></span>
+        </div>
+    </div>
+    <p><small>Ad soyad veya öğrenci numarası değişirse tamamlanmamış başvuruların Ek-16 kontrolü sıfırlanır; belge yeniden incelenmelidir.</small></p>
+    <div class="actions"><button type="submit">Bilgileri kaydet</button></div>
+</form>

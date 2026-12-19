@@ -33,7 +33,7 @@ public sealed class AccountController(AuthService auth, SessionManager sessions)
         if (result.User is not { } user)
         {
             ModelState.AddModelError(string.Empty, result.Status == LoginStatus.LockedOut
-                ? "Hesap kilitli."
+                ? "Hesabınız 5 hatalı giriş nedeniyle kilitlendi. Kilidin kaldırılması için staj sorumlusu öğretim görevlinize başvurun."
                 : "Giris bilgileri veya sifre hatali.");
             return View(input);
         }
@@ -62,7 +62,7 @@ public sealed class AccountController(AuthService auth, SessionManager sessions)
         if (result.User is not { } user)
         {
             ModelState.AddModelError(string.Empty, result.Status == LoginStatus.LockedOut
-                ? "Hesap kilitli."
+                ? "Hesabınız 5 hatalı giriş nedeniyle kilitlendi. Kilidi başka bir yönetici Öğrenci hesapları sayfasından kaldırabilir."
                 : "E-posta veya şifre hatalı.");
             return View(input);
         }
