@@ -49,8 +49,10 @@ public static class ApplicationDocumentValidator
         return errors;
     }
 
+    // Word/PDF kısa çizgiyi uzun çizgiye (–, —) çevirebilir: "Kocaeli Üniversitesi – Aseda Lab".
     private static string NormalizeName(string value) =>
-        string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpper(Turkish);
+        string.Join(' ', System.Text.RegularExpressions.Regex.Replace(value, "[‐-―−]", "-")
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpper(Turkish);
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

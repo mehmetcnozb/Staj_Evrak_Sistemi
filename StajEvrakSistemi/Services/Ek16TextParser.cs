@@ -192,6 +192,12 @@ internal static class Ek16TextParser
             {
                 continue; // etiketin altındaki açıklama: "(E İse Öğrenci Kendi İmkanlarıyla SGK Yaptırır)"
             }
+            else if (pending is null && separator < 0 && LabelPrefix(part) is { } prefix)
+            {
+                // PDF hücresinde etiket ve değer iki nokta olmadan yan yana: "T.C. KİMLİK NO / UYRUĞU 13655406448/T.C"
+                if (Resolve(section, prefix.Code) is { } prefixLabel)
+                    Store(prefixLabel, prefix.Value);
+            }
             else if (pending is not null)
             {
                 Store(pending, part);
@@ -259,15 +265,38 @@ internal static class Ek16TextParser
         if (workDays is null && YesNo(Value("weekend")) == false)
             workDays = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
 
-        return new ScannedDocumentFields(Value("student"), Value("id"), name, Value("department"),
+        // Resmi Ek-16'da kimlik no ile uyruk aynı kutudadır: "13655406448/T.C" -> "13655406448".
+        string? identity = Value("id");
+        if (identity is not null && Regex.Match(identity, @"(?<![0-9])[0-9]{11}(?![0-9])") is { Success: true } digits
+            && identity.Count(char.IsDigit) == 11)
+            identity = digits.Value;
+
+        return new ScannedDocumentFields(Value("student"), identity, name, Value("department"),
             year.Success ? string.Join('-', Regex.Matches(year.Value, @"[0-9]{4}").Select(match => match.Value)) : null,
             start, end,
             decimal.TryParse(amount.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var days) ? days : null,
             workDays, Value("address"), phone, email, Value("fax"),
             string.IsNullOrWhiteSpace(term) ? null : term, Value("company"),
             ReadInteger(Value("engineers")), ParseDate(Value("birth")),
-            ReadInteger(Value("previousDays")), CheckedHealthAid(text) ?? Value("healthAid"),
+            ReadInteger(Value("previousDays")), CheckedHealthAid(text) ?? SingleHealthAid(Value("healthAid")),
             YesNo(Value("abroad")));
+    }
+
+    /// <summary>
+    /// Satır en az iki sözcüklü bir etiketle başlayıp devamında değer taşıyorsa (en uzun etiket) alan kodu ve değeri.
+    /// Tek sözcüklü etiketler ("Adı", "Bölüm") değerin ilk sözcüğüyle karışabileceği için kullanılmaz.
+    /// </summary>
+    private static (string Code, string Value)? LabelPrefix(string line)
+    {
+        var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        for (int count = Math.Min(words.Length - 1, 10); count >= 2; count--)
+        {
+            if (!Labels.TryGetValue(Key(string.Join(' ', words[..count])), out string? code))
+                continue;
+            string value = string.Join(' ', words[count..]);
+            return value.Any(char.IsLetterOrDigit) ? (code, value) : null;
+        }
+        return null;
     }
 
     /// <summary>"E/H", "Evet/Hayır" yanıtı.</summary>
@@ -290,6 +319,13 @@ internal static class Ek16TextParser
             .Select(box => box.Groups[1].Value).Distinct().ToArray();
         return marked.Length == 1 ? marked[0] : null;
     }
+
+    /// <summary>
+    /// Etiketten sonra gelen metin seçeneklerin tamamıysa ("1- ... 2- ... 6- ...") işaretli kutu metinden bilinemez;
+    /// kutular çizim olarak basılmıştır. Bu durumda değer okunmamış sayılır.
+    /// </summary>
+    private static string? SingleHealthAid(string? value) =>
+        value is null || Regex.Matches(value, @"(?<![0-9])[1-6]\s*[-­‐-―−]").Count > 1 ? null : value;
 
     private static int? ReadInteger(string? text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;

@@ -61,6 +61,13 @@ public static class ContactDocumentValidator
             if (string.IsNullOrWhiteSpace(official))
                 continue;
             CheckFormat(errors, field, official, "Veri setindeki");
+            // Adres yazımı ("Çekmeköy / İstanbul" - "Çekmeköy/İstanbul") belgeyle karşılaştırmadaki kuralla eşlenir.
+            if (field == Ek16Field.Address)
+            {
+                if (!FormatValidator.AreDocumentAddressesEquivalent(form, official))
+                    errors.Add(new(field, form, official, "Adres form ile veri seti arasında uyuşmuyor."));
+                continue;
+            }
             CompareValue(errors, field, form, official, "veri seti");
         }
         return errors;

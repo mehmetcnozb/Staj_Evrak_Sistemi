@@ -471,7 +471,7 @@ public class Ek16MatcherService
     }
 
     private static string NormalizeText(string value) =>
-        string.Join(' ', value.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpper(Turkish);
+        string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpper(Turkish);
 
     private static void SaveVerification(
         SqliteConnection connection, SqliteTransaction transaction, Ek16ComparisonResult result, int documentId)

@@ -51,6 +51,10 @@ public sealed class Ek16DocumentReader(ILogger<Ek16DocumentReader> logger, Ek16O
                 : new(document.Id, empty, "Dosyada seçilebilir metin yok.");
 
         var fields = Ek16TextParser.Parse(contents);
+        // Tablo hücrelerine göre çıkarılan metin, içerik sırasındaki metinden daha çok alan veriyorsa o kullanılır.
+        if (document.FileFormat == "pdf" && ReadPdfByLayout(document.FilePath) is { } layout
+            && CountFields(Ek16TextParser.Parse(layout)) is var layoutCount && layoutCount > CountFields(fields))
+            fields = Ek16TextParser.Parse(layout);
         return new(document.Id, fields, fields == empty ? "Dosyada tanınan bir Ek-16 alanı bulunamadı." : null);
     }
 
@@ -106,6 +110,22 @@ public sealed class Ek16DocumentReader(ILogger<Ek16DocumentReader> logger, Ek16O
             : "OCR ile güvenle okunamayan alanlar: " + string.Join(", ", attention.Select(field => field.Label))
               + ". Bu alanları belge üzerinden kontrol edin veya daha net bir tarama yükleyin.";
     }
+
+    private static string? ReadPdfByLayout(string path)
+    {
+        try
+        {
+            using var pdf = PdfDocument.Open(path);
+            return string.Join('\n', pdf.GetPages().Select(PdfLayoutText.Extract));
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static int CountFields(ScannedDocumentFields fields) =>
+        typeof(ScannedDocumentFields).GetProperties().Count(property => property.GetValue(fields) is not null);
 
     private static string ReadPdf(string path)
     {
